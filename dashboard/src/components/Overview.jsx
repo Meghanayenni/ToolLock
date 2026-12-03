@@ -1,149 +1,123 @@
-import { STATUS, TONE, statusOf, shortHash } from "../status.js";
-import { Button, Hash, Panel, StatusBadge } from "./ui.jsx";
+import { STATUS, TONE, VERDICT_TONE, statusOf } from "../status.js";
+import { Button, Hash, Label, Notice, StatusBadge } from "./ui.jsx";
 
 export default function Overview({ tools, loading, notices, busy, onApprove, onOpen }) {
   if (loading && !tools.length) {
-    return <div className="p-10 font-mono text-sm text-ink-400">Connecting to MCP servers and scanning tools…</div>;
+    return <div className="t-data py-10 text-ink-2">Connecting to MCP servers and scanning tools…</div>;
   }
   return (
-    <div className="space-y-5">
-      <div className="flex items-end justify-between">
-        <div>
-          <div className="label">Tool inventory</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">MCP tools your agents can load</h1>
-        </div>
-        <p className="max-w-md text-right text-xs text-ink-400">
-          Every tool is scanned before trust. Approved tools are fingerprinted on-chain; any later change is blocked.
+    <div className="space-y-14">
+      <div>
+        <Label>Tool inventory</Label>
+        <h1 className="t-display mt-3">MCP tools your agents can load</h1>
+        <p className="t-body mt-3 max-w-[62ch] text-ink-2">
+          Every tool is scanned before it is trusted. Approved tools are fingerprinted on-chain, and any later change
+          is blocked.
         </p>
       </div>
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(330px,1fr))]">
-        {tools.map((tool) => (
-          <ToolCard
-            key={tool.tool_key}
-            tool={tool}
-            notice={notices[tool.tool_key]}
-            busy={busy[tool.tool_key]}
-            onApprove={() => onApprove(tool)}
-            onOpen={() => onOpen(tool.tool_key)}
-          />
-        ))}
+      <div className="@container">
+        <div className="grid grid-cols-1 items-stretch gap-4 @min-[40rem]:grid-cols-2 @min-[66rem]:grid-cols-3">
+          {tools.map((tool) => (
+            <ToolRecord
+              key={tool.tool_key}
+              tool={tool}
+              notice={notices[tool.tool_key]}
+              busy={busy[tool.tool_key]}
+              onApprove={() => onApprove(tool)}
+              onOpen={() => onOpen(tool.tool_key)}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-function ToolCard({ tool, notice, busy, onApprove, onOpen }) {
+function ToolRecord({ tool, notice, busy, onApprove, onOpen }) {
   const status = statusOf(tool);
   const tone = TONE[STATUS[status].tone];
   const scan = tool.scan;
   const changed = status === "CHANGED";
   const canApprove = ["PENDING", "SUSPICIOUS", "MALICIOUS"].includes(status);
+  const onchainHash = tool.integrity?.onchain?.def_hash;
+  const approveTx = status === "VERIFIED" ? tool.integrity?.approval?.tx_hash : null;
+  const verdictText = TONE[VERDICT_TONE[scan?.verdict] || "neutral"].text;
+
+  const buttons = changed
+    ? [<Button key="change" kind="danger" onClick={onOpen} className={`${CARD_BUTTON} col-span-2`}>View the change</Button>]
+    : [
+        canApprove && (
+          <Button key="approve" kind={status === "PENDING" ? "primary" : "secondary"} busy={busy === "approve"} onClick={onApprove} className={CARD_BUTTON}>
+            {busy === "approve" ? "Writing to chain…" : "Approve on-chain"}
+          </Button>
+        ),
+        <Button key="details" onClick={onOpen} className={`${CARD_BUTTON} ${canApprove ? "" : "col-span-2"}`}>Details</Button>,
+      ].filter(Boolean);
 
   return (
-    <Panel
-      className={`flex flex-col overflow-hidden transition ${changed ? "animate-alarm border-bad bg-bad/10" : `hover:border-ink-600`}`}
-    >
-      <div className={`h-1 ${tone.dot}`} />
-      <div className="flex flex-1 flex-col gap-4 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="font-mono text-[11px] text-ink-400">{tool.server_id} server</div>
-            <div className="truncate font-mono text-lg font-semibold">{tool.name}</div>
+    <article className={`relative flex h-full flex-col overflow-hidden rounded-[6px] border ${changed ? "border-danger bg-danger-bg" : "border-line bg-surface"}`}>
+      <div className={`absolute inset-x-0 top-0 h-[3px] ${tone.bar}`} aria-hidden />
+      <div className="flex flex-1 flex-col gap-[14px] px-[18px] pb-[18px] pt-[21px]">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <Label>{tool.server_id} server</Label>
+            <StatusBadge status={status} />
           </div>
-          <StatusBadge status={status} />
+          <div className="t-tool mt-1.5 truncate text-[20px]!" title={tool.name}>{tool.name}</div>
         </div>
 
-        {changed ? (
-          <div className="rounded-lg border border-bad/60 bg-bad/15 p-3 text-sm text-rose-100">
-            <div className="font-bold text-white">BLOCKED: definition changed after approval</div>
-            <div className="mt-2 grid grid-cols-[70px_1fr] gap-y-1 font-mono text-[11px]">
-              <span className="text-ink-300">on-chain</span>
-              <span className="text-ok">{shortHash(tool.integrity.onchain?.def_hash, 10)}</span>
-              <span className="text-ink-300">live</span>
-              <span className="text-bad">{shortHash(tool.integrity.live_hash, 10)}</span>
-            </div>
-          </div>
-        ) : (
-          <p className="line-clamp-2 text-sm text-ink-300">{firstLine(tool.description)}</p>
-        )}
+        <p className="t-body line-clamp-2 min-h-[2lh] text-[14px]! text-ink-2" title={changed ? undefined : tool.description}>
+          {changed
+            ? "Changed after approval. Its live fingerprint no longer matches the chain, so it is blocked."
+            : firstLine(tool.description)}
+        </p>
 
-        <div className="grid grid-cols-3 gap-2 rounded-lg border border-ink-700 bg-ink-950/60 p-3">
-          <Metric label="Risk" value={scan?.risk_score ?? "—"} tone={verdictTone(scan?.verdict)} big />
-          <Metric label="Rules" value={scan?.rules_score ?? "—"} />
-          <Metric label="AI" value={scan?.ai_score ?? "n/a"} />
+        <div className="grid grid-cols-3 gap-3 rounded-[6px] border border-line bg-sunk px-[14px] py-3">
+          <SmallMetric label="Risk" value={scan?.risk_score ?? "—"} tone={verdictText} />
+          <SmallMetric label="Rules" value={scan?.rules_score ?? "—"} />
+          <SmallMetric label="AI" value={scan?.ai_score ?? "n/a"} />
         </div>
 
-        <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-ink-400">
-          <span>
-            live hash <Hash value={tool.def_hash} short className="text-ink-300" />
-          </span>
-          {tool.integrity?.approval?.tx_hash && status === "VERIFIED" && (
-            <span>
-              tx <Hash value={tool.integrity.approval.tx_hash} short className="text-ok" />
-            </span>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-[14px]">
+          <HashField label="Live hash" className={changed ? "text-danger" : "text-ink"}>
+            <Hash value={tool.def_hash} short />
+          </HashField>
+          <HashField label="On-chain">
+            {onchainHash ? <Hash value={onchainHash} short /> : <span className="text-ink-3">not approved</span>}
+          </HashField>
+          {approveTx && (
+            <HashField label="Tx" wide>
+              <Hash value={approveTx} short />
+            </HashField>
           )}
-        </div>
+        </dl>
 
         {notice && <Notice notice={notice} />}
 
-        <div className="mt-auto flex gap-2 pt-1">
-          {changed ? (
-            <Button kind="danger" onClick={onOpen} className="flex-1">
-              View the change →
-            </Button>
-          ) : (
-            <>
-              {canApprove && (
-                <Button kind={status === "PENDING" ? "ok" : "ghost"} busy={busy} onClick={onApprove} className="flex-1">
-                  {busy ? "Writing to chain…" : "Approve on-chain"}
-                </Button>
-              )}
-              <Button onClick={onOpen} className={canApprove ? "" : "flex-1"}>
-                Details
-              </Button>
-            </>
-          )}
-        </div>
+        <div className="mt-auto grid grid-cols-2 gap-2.5">{buttons}</div>
       </div>
-    </Panel>
+    </article>
   );
 }
 
-export function Notice({ notice }) {
-  const styles = {
-    ok: "border-ok/40 bg-ok/10 text-ok",
-    bad: "border-bad/50 bg-bad/10 text-rose-200",
-    info: "border-ink-600 bg-ink-800 text-ink-300",
-  };
-  return (
-    <div className={`animate-fade-in rounded-md border px-3 py-2 text-xs ${styles[notice.kind]}`}>
-      <div className="font-semibold">{notice.title}</div>
-      {notice.text && <div className="mt-0.5 text-ink-300">{notice.text}</div>}
-      {notice.reasons?.length > 0 && (
-        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-ink-300">
-          {notice.reasons.map((r) => <li key={r}>{r}</li>)}
-        </ul>
-      )}
-      {notice.tx && (
-        <div className="mt-1 font-mono text-[11px]">
-          tx <Hash value={notice.tx} />
-        </div>
-      )}
-    </div>
-  );
-}
+const CARD_BUTTON = "w-full h-8! px-2! text-[10px]! whitespace-nowrap";
 
-function Metric({ label, value, tone = "text-ink-100", big = false }) {
+function SmallMetric({ label, value, tone = "text-ink" }) {
   return (
     <div>
-      <div className="label">{label}</div>
-      <div className={`font-mono font-bold ${big ? "text-2xl" : "text-lg"} ${tone}`}>{value}</div>
+      <Label>{label}</Label>
+      <div className={`mt-1.5 font-mono text-[22px] font-medium leading-none ${tone}`}>{value}</div>
     </div>
   );
 }
 
-export function verdictTone(verdict) {
-  return { SAFE: "text-ok", SUSPICIOUS: "text-warn", MALICIOUS: "text-bad" }[verdict] || "text-ink-100";
+function HashField({ label, wide = false, className = "text-ink", children }) {
+  return (
+    <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
+      <dt className="t-label text-ink-2">{label}</dt>
+      <dd className={`t-data mt-1 truncate ${className}`}>{children}</dd>
+    </div>
+  );
 }
 
 function firstLine(text) {

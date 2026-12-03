@@ -1,14 +1,15 @@
 // One place that decides how a tool's state is shown.
 // Integrity (chain) wins over the scan verdict: a CHANGED tool is blocked no matter what.
+// Every class below reads a palette variable from index.css.
 
 export const STATUS = {
-  VERIFIED: { label: "Verified", icon: "✓", tone: "ok", hint: "Matches its on-chain approval" },
-  CHANGED: { label: "Changed · Blocked", icon: "🚨", tone: "bad", hint: "Definition changed after approval" },
-  REVOKED: { label: "Revoked", icon: "⛔", tone: "bad", hint: "Approval revoked on-chain" },
-  MALICIOUS: { label: "Malicious", icon: "⛔", tone: "bad", hint: "Scanner verdict: do not approve" },
-  SUSPICIOUS: { label: "Suspicious", icon: "⚠", tone: "warn", hint: "Review before approving" },
-  PENDING: { label: "Awaiting approval", icon: "○", tone: "idle", hint: "Scanned safe, not approved yet" },
-  UNKNOWN: { label: "Chain offline", icon: "?", tone: "idle", hint: "Could not read the blockchain" },
+  VERIFIED: { label: "Verified", icon: "check", tone: "verified" },
+  CHANGED: { label: "Changed · blocked", icon: "triangle", tone: "danger" },
+  REVOKED: { label: "Revoked", icon: "ban", tone: "danger" },
+  MALICIOUS: { label: "Malicious", icon: "triangle", tone: "danger" },
+  SUSPICIOUS: { label: "Suspicious", icon: "triangle", tone: "warn" },
+  PENDING: { label: "Awaiting approval", icon: "circle", tone: "neutral" },
+  UNKNOWN: { label: "Chain offline", icon: "question", tone: "neutral" },
 };
 
 export function statusOf(tool) {
@@ -21,12 +22,15 @@ export function statusOf(tool) {
   return integrity;
 }
 
+// Full class strings (so Tailwind can see them) per tone.
 export const TONE = {
-  ok: { text: "text-ok", bg: "bg-ok/10", border: "border-ok/40", dot: "bg-ok" },
-  warn: { text: "text-warn", bg: "bg-warn/10", border: "border-warn/40", dot: "bg-warn" },
-  bad: { text: "text-bad", bg: "bg-bad/10", border: "border-bad/50", dot: "bg-bad" },
-  idle: { text: "text-ink-300", bg: "bg-ink-800", border: "border-ink-600", dot: "bg-ink-400" },
+  verified: { text: "text-verified", bg: "bg-verified-bg", border: "border-verified", bar: "bg-verified" },
+  warn: { text: "text-warn", bg: "bg-warn-bg", border: "border-warn", bar: "bg-warn" },
+  danger: { text: "text-danger", bg: "bg-danger-bg", border: "border-danger", bar: "bg-danger" },
+  neutral: { text: "text-ink-2", bg: "bg-sunk", border: "border-line", bar: "bg-ink-3" },
 };
+
+export const VERDICT_TONE = { SAFE: "verified", SUSPICIOUS: "warn", MALICIOUS: "danger" };
 
 export function shortHash(h, n = 6) {
   return h ? `${h.slice(0, n + 2)}…${h.slice(-n)}` : "—";

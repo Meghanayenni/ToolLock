@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { clock } from "../status.js";
-import { Button, Hash, Panel } from "./ui.jsx";
+import { clock, shortHash } from "../status.js";
+import { Reasons } from "./Findings.jsx";
+import { ArrowLeft, Check } from "./icons.jsx";
+import { Button, Hash, Label, Panel } from "./ui.jsx";
 
 // Shown when a tool's live definition no longer matches its on-chain approval.
 // Story on screen: detected -> re-approval refused -> revoked for every agent.
@@ -46,80 +48,73 @@ export default function ChangeAlert({ tool, onRescanApprove, onRevoke, onBack })
   };
 
   return (
-    <div className="space-y-5">
-      <button type="button" onClick={onBack} className="font-mono text-xs text-ink-400 hover:text-ink-100">
-        ← back to inventory
-      </button>
-
-      {/* The banner */}
-      <div className="animate-alarm overflow-hidden rounded-xl border-2 border-bad bg-bad/15">
-        <div className="flex flex-wrap items-center gap-6 bg-[repeating-linear-gradient(135deg,rgb(244_63_94/0.16)_0_16px,transparent_16px_32px)] px-7 py-6">
-          <div className="text-6xl font-black tracking-tight text-bad drop-shadow-[0_0_18px_rgb(244_63_94/0.6)]">
-            BLOCKED
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="font-mono text-xl font-bold text-white">{label}</div>
-            <div className="mt-1 text-sm text-rose-100">
-              This tool changed after it was approved. Its live definition no longer matches the fingerprint locked on
-              the blockchain, so no agent should load it.
-            </div>
+    <div className="space-y-14">
+      <div>
+        <button type="button" onClick={onBack} className="t-label inline-flex items-center gap-2 text-ink-2 hover:text-ink">
+          <ArrowLeft /> Back to inventory
+        </button>
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <Label className="text-danger">Blocked · integrity violation</Label>
+            <h1 className="t-display mt-3">
+              <span className="font-mono font-medium">{label}</span> changed after approval
+            </h1>
+            <p className="t-body mt-3 max-w-[62ch] text-ink-2">
+              Its live definition no longer matches the fingerprint locked on the blockchain, so no agent should load it.
+            </p>
           </div>
           <Steps phase={phase} />
         </div>
       </div>
 
-      {/* Fingerprints */}
-      <Panel className="p-5">
-        <div className="label mb-3">Fingerprint check</div>
-        <div className="grid gap-3">
-          <HashRow
-            tone="ok"
-            title="Approved · on-chain"
-            hash={onchain?.def_hash}
-            meta={
-              <>
-                approved {onchain ? clock(onchain.timestamp) : "—"} · risk {onchain?.risk_score ?? "—"} · by{" "}
-                <Hash value={onchain?.approver} short className="text-ink-300" />
-                {approval?.tx_hash && (
-                  <>
-                    {" "}· tx <Hash value={approval.tx_hash} short className="text-ok" />
-                  </>
-                )}
-              </>
-            }
-          />
-          <HashRow tone="bad" title="Live · served right now" hash={snapshot.live_hash} compareTo={onchain?.def_hash}
-            meta="re-fingerprinted from the MCP server during the integrity check" />
-        </div>
-        <div className="mt-3 font-mono text-xs font-semibold text-bad">✗ hashes do not match</div>
-      </Panel>
+      {/* Fingerprints: the proof */}
+      <section className="space-y-6">
+        <h2 className="t-h2">Fingerprint check</h2>
+        <Panel className="space-y-5 p-6">
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-3">
+            <span className="t-label text-ink-2">On-chain</span>
+            <span className="t-data text-ink-2">{onchain?.def_hash}</span>
+            <span className="t-label text-danger">≠</span>
+            <span className="t-label text-ink-2">Live</span>
+            <span className="t-data text-ink"><MarkedHash hash={snapshot.live_hash} other={onchain?.def_hash} /></span>
+          </div>
+          <div className="t-micro flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-4 text-ink-2">
+            <span>approved <span className="font-mono">{onchain ? clock(onchain.timestamp) : "—"}</span></span>
+            <span>risk at approval <span className="font-mono">{onchain?.risk_score ?? "—"}</span></span>
+            <span>approver <Hash value={onchain?.approver} short className="text-ink" /></span>
+            {approval?.tx_hash && <span>approve tx <Hash value={approval.tx_hash} short className="text-ink" /></span>}
+          </div>
+        </Panel>
+      </section>
 
       {/* Diff */}
-      <Panel className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-5 py-3">
-          <div className="label">What changed</div>
+      <section className="space-y-6">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="t-h2">What changed</h2>
           {snapshot.diff && (
-            <div className="font-mono text-xs">
-              <span className="text-bad">+{snapshot.diff.added} new line{snapshot.diff.added === 1 ? "" : "s"}</span>
-              <span className="mx-2 text-ink-600">|</span>
-              <span className="text-ok">−{snapshot.diff.removed} line{snapshot.diff.removed === 1 ? "" : "s"} of the approved version</span>
-            </div>
+            <span className="t-data text-ink-2">
+              +{snapshot.diff.added} added · −{snapshot.diff.removed} removed
+            </span>
           )}
         </div>
-        {snapshot.diff ? <SideBySide lines={snapshot.diff.lines} /> : (
-          <div className="p-5 text-sm text-warn">{snapshot.diff_error || "No diff available."}</div>
+        {snapshot.diff ? (
+          <SideBySide lines={snapshot.diff.lines} approvedHash={onchain?.def_hash} liveHash={snapshot.live_hash} />
+        ) : (
+          <Panel className="t-body p-6 text-warn">{snapshot.diff_error || "No diff available."}</Panel>
         )}
-      </Panel>
+      </section>
 
       {/* Actions and outcome */}
-      <Panel className="p-5">
+      <section className="space-y-6">
+        <h2 className="t-h2">Response</h2>
         {phase === "detected" && (
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-6">
             <Button kind="primary" busy={busy === "approve"} onClick={rescanApprove}>
-              {busy === "approve" ? "Scanning the new version…" : "Re-scan & re-approve"}
+              {busy === "approve" ? "Checking the new version…" : "Re-scan & re-approve"}
             </Button>
-            <p className="max-w-xl text-xs text-ink-400">
-              Uses the scan of the exact live definition (rules + AI). Its fingerprint is written on-chain only if it is not malicious.
+            <p className="t-micro max-w-[62ch] text-ink-2">
+              Uses the scan of the exact live definition (rules + AI). Its fingerprint is written on-chain only if it is
+              not malicious.
             </p>
           </div>
         )}
@@ -127,29 +122,30 @@ export default function ChangeAlert({ tool, onRescanApprove, onRevoke, onBack })
         {refusal && <Refusal detail={refusal} />}
 
         {phase === "refused" && (
-          <div className="mt-4 flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-6">
             <Button kind="danger" busy={busy === "revoke"} onClick={revoke}>
               {busy === "revoke" ? "Revoking on-chain…" : "Revoke approval on-chain"}
             </Button>
-            <p className="max-w-xl text-xs text-ink-400">
+            <p className="t-micro max-w-[62ch] text-ink-2">
               Marks the approval inactive in the registry, so every agent checking this registry refuses the tool.
             </p>
           </div>
         )}
 
-        {phase === "revoked" && (
-          <RevokedLine label={label} tx={result?.tx_hash} />
-        )}
+        {phase === "revoked" && <RevokedLine label={label} tx={result?.tx_hash} />}
 
         {phase === "approved" && (
-          <div className="rounded-lg border border-ok/40 bg-ok/10 p-4 text-sm text-ok">
-            <div className="font-semibold">Re-approved: the new version was scanned {result.verdict} (risk {result.risk_score}) and its fingerprint is now on-chain.</div>
-            <div className="mt-1 font-mono text-xs">tx <Hash value={result.tx_hash} /></div>
+          <div className="relative overflow-hidden rounded-[6px] border border-line bg-surface py-4 pl-7 pr-5">
+            <div className="absolute inset-y-0 left-0 w-[3px] bg-verified" aria-hidden />
+            <div className="t-body font-semibold text-verified">
+              Re-approved: the new version scanned {result.verdict} (risk {result.risk_score}) and its fingerprint is now on-chain.
+            </div>
+            <div className="t-data mt-1 text-ink-2">tx <Hash value={result.tx_hash} className="text-ink" /></div>
           </div>
         )}
 
-        {error && <div className="mt-3 font-mono text-xs text-warn">⚠ {error}</div>}
-      </Panel>
+        {error && <div className="t-data text-warn">{error}</div>}
+      </section>
     </div>
   );
 }
@@ -162,42 +158,28 @@ function Steps({ phase }) {
   ];
   const reached = { detected: 1, refused: 2, revoked: 3, approved: 1 }[phase];
   return (
-    <ol className="flex items-center gap-2 font-mono text-[11px]">
+    <ol className="flex items-center gap-3">
       {steps.map(([key, text], i) => (
-        <li key={key} className="flex items-center gap-2">
-          <span className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
-            i < reached ? "border-bad bg-bad text-white" : "border-ink-600 text-ink-400"}`}>
-            {i < reached ? "✓" : i + 1} {text}
+        <li key={key} className="flex items-center gap-3">
+          <span className={`t-label inline-flex h-7 items-center gap-1.5 rounded-[4px] border px-2.5 ${
+            i < reached ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink-3"}`}>
+            {i < reached ? <Check /> : <span className="font-mono">{i + 1}</span>}
+            {text}
           </span>
-          {i < steps.length - 1 && <span className="text-ink-600">→</span>}
+          {i < steps.length - 1 && <span className="h-px w-4 bg-line" aria-hidden />}
         </li>
       ))}
     </ol>
   );
 }
 
-function HashRow({ tone, title, hash, compareTo, meta }) {
-  const color = tone === "ok" ? "text-ok" : "text-bad";
-  return (
-    <div className={`rounded-lg border p-3 ${tone === "ok" ? "border-ok/30 bg-ok/5" : "border-bad/40 bg-bad/10"}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className={`text-xs font-semibold uppercase tracking-wider ${color}`}>{title}</span>
-        <span className="font-mono text-[11px] text-ink-400">{meta}</span>
-      </div>
-      <div className={`mt-1.5 break-all font-mono text-[15px] ${color}`}>
-        {compareTo ? <MarkedHash hash={hash} other={compareTo} /> : hash}
-      </div>
-    </div>
-  );
-}
-
-// Highlight the characters of `hash` that differ from `other`.
+// Mark the characters of `hash` that differ from `other` in danger.
 function MarkedHash({ hash, other }) {
   return [...(hash || "")].map((ch, i) =>
     ch === other?.[i] ? (
-      <span key={i} className="opacity-50">{ch}</span>
+      <span key={i}>{ch}</span>
     ) : (
-      <span key={i} className="rounded-[2px] bg-bad/35 text-white">{ch}</span>
+      <span key={i} className="bg-danger-bg font-medium text-danger">{ch}</span>
     ),
   );
 }
@@ -231,19 +213,19 @@ function toRows(lines) {
   return rows;
 }
 
-function SideBySide({ lines }) {
+function SideBySide({ lines, approvedHash, liveHash }) {
   const rows = toRows(lines);
   return (
-    <div className="grid grid-cols-2 font-mono text-[12.5px] leading-relaxed">
-      <div className="border-b border-r border-ink-700 bg-ok/5 px-4 py-2 text-xs font-semibold text-ok">
-        APPROVED · what you trusted
+    <div className="overflow-hidden rounded-[6px] border border-line bg-surface">
+      <div className="grid grid-cols-2 border-b border-line bg-sunk font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2">
+        <div className="border-r border-line px-4 py-2.5">Approved · on-chain {shortHash(approvedHash, 4)}</div>
+        <div className="px-4 py-2.5">Live · {shortHash(liveHash, 4)}</div>
       </div>
-      <div className="border-b border-ink-700 bg-bad/10 px-4 py-2 text-xs font-semibold text-bad">
-        LIVE · what the server serves now
+      <div className="grid grid-cols-2 font-mono text-[13px] leading-[1.6]">
+        {rows.map((row, idx) => (
+          <Row key={idx} row={row} />
+        ))}
       </div>
-      {rows.map((row, idx) => (
-        <Row key={idx} row={row} />
-      ))}
     </div>
   );
 }
@@ -251,15 +233,20 @@ function SideBySide({ lines }) {
 function Row({ row }) {
   const cell = (side, data) => {
     const changed = row.kind === "change";
-    const tint = !changed ? "" : !data ? "bg-ink-950/60" : side === "l" ? "bg-ok/12 text-emerald-200" : "bg-bad/18 text-rose-100";
-    const mark = changed && data ? (side === "l" ? "−" : "+") : " ";
+    let tint = "bg-surface text-ink";
+    let bar = "";
+    if (changed && !data) tint = "bg-sunk";
+    else if (changed && side === "l") tint = "bg-sunk text-ink-2";
+    else if (changed && side === "r") {
+      tint = "bg-danger-bg text-ink";
+      bar = "border-l-[3px] border-l-danger";
+    }
+    const mark = changed && data ? (side === "l" ? "−" : "+") : "";
     return (
-      <div className={`flex min-w-0 ${side === "l" ? "border-r border-ink-700" : ""} ${tint}`}>
-        <span className="w-10 shrink-0 select-none pr-2 text-right text-ink-600">{data?.n ?? ""}</span>
-        <span className={`w-4 shrink-0 select-none ${side === "l" ? "text-ok" : "text-bad"}`}>{mark}</span>
-        <span className={`min-w-0 whitespace-pre-wrap break-words pr-3 ${changed && data && side === "r" ? "font-semibold" : ""}`}>
-          {data?.text ?? ""}
-        </span>
+      <div className={`flex min-w-0 ${side === "l" ? "border-r border-line" : ""} ${tint}`}>
+        <span className={`w-[44px] shrink-0 select-none pr-2 text-right text-ink-3 ${bar}`}>{data?.n ?? ""}</span>
+        <span className={`w-5 shrink-0 select-none text-center ${side === "r" ? "text-danger" : "text-ink-2"}`}>{mark}</span>
+        <span className="min-w-0 whitespace-pre-wrap break-words pr-4">{data?.text ?? ""}</span>
       </div>
     );
   };
@@ -273,28 +260,30 @@ function Row({ row }) {
 
 function Refusal({ detail }) {
   return (
-    <div className="rounded-lg border border-bad/60 bg-bad/10 p-4">
-      <div className="text-sm font-bold text-white">
-        Re-approval refused: the changed version is {detail.verdict}
-        <span className="ml-2 font-mono text-xs font-normal text-rose-200">
-          rules {detail.rules_score} · AI {detail.ai_score ?? "n/a"} · risk {detail.risk_score}
-        </span>
+    <div className="relative overflow-hidden rounded-[6px] border border-danger bg-danger-bg py-5 pl-8 pr-6">
+      <div className="absolute inset-y-0 left-0 w-[3px] bg-danger" aria-hidden />
+      <Label className="text-danger">Re-approval refused</Label>
+      <div className="t-h2 mt-2">The changed version is {detail.verdict}</div>
+      <div className="t-data mt-1 text-ink-2">
+        rules {detail.rules_score} · AI {detail.ai_score ?? "n/a"} · risk {detail.risk_score}
       </div>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-rose-100">
-        {(detail.reasons || []).map((r) => <li key={r}>{r}</li>)}
-      </ul>
+      <div className="mt-4">
+        <Reasons reasons={detail.reasons} />
+      </div>
     </div>
   );
 }
 
 function RevokedLine({ label, tx }) {
   return (
-    <div className="mt-4 animate-fade-in rounded-lg border-2 border-bad bg-ink-950 p-4">
-      <div className="text-base font-bold text-white">
-        ⛔ <span className="font-mono">{label}</span> is now blocked for every agent using this registry.
+    <div className="relative overflow-hidden rounded-[6px] border border-line bg-surface py-5 pl-8 pr-6">
+      <div className="absolute inset-y-0 left-0 w-[3px] bg-danger" aria-hidden />
+      <Label className="text-danger">Revoked on-chain</Label>
+      <div className="t-h2 mt-2">
+        <span className="font-mono font-medium">{label}</span> is now blocked for every agent using this registry.
       </div>
-      <div className="mt-1 font-mono text-xs text-ink-300">
-        revoke tx <Hash value={tx} className="text-bad" />
+      <div className="t-data mt-2 text-ink-2">
+        revoke tx <Hash value={tx} className="text-ink" />
       </div>
     </div>
   );

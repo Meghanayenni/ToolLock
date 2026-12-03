@@ -188,7 +188,7 @@ export default function App() {
   };
 
   return (
-    <div className={`flex h-full flex-col ${changedTools.length ? "shadow-[inset_0_0_0_3px_rgb(244_63_94/0.8)]" : ""}`}>
+    <div className="flex h-full flex-col">
       <TopBar
         counts={counts}
         lastCheck={lastCheck}
@@ -202,10 +202,11 @@ export default function App() {
       />
       <RugpullAlarm tools={changedTools} onOpen={open} />
       {error && (
-        <div className="border-b border-warn/40 bg-warn/10 px-6 py-2 font-mono text-xs text-warn">⚠ {error}</div>
+        <div className="t-data border-b border-line bg-warn-bg px-10 py-2.5 text-warn">{error}</div>
       )}
       <div className="flex min-h-0 flex-1">
-        <main className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          <div key={`${view.name}:${view.key || ""}`} className="animate-view mx-auto max-w-[1400px] px-10 py-14">
           {view.name === "alert" && current ? (
             <ChangeAlert
               key={current.tool_key}
@@ -229,8 +230,9 @@ export default function App() {
           ) : (
             <Overview tools={tools} loading={loading} notices={notices} busy={busy} onApprove={approve} onOpen={open} />
           )}
+          </div>
         </main>
-        <div className="hidden w-[340px] shrink-0 lg:block">
+        <div className="hidden w-[360px] shrink-0 lg:block">
           <EventFeed events={events} error={eventsError} onOpenTool={open} />
         </div>
       </div>

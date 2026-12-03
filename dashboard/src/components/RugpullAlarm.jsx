@@ -1,32 +1,30 @@
-// The loudest thing on the screen: shown on every view while any tool is CHANGED.
+import { ArrowRight } from "./icons.jsx";
+
+// The one loud moment (DESIGN.md section 6): a full-bleed danger band below the
+// header, pulsing opacity only, plus a 3px danger frame around the viewport.
 export default function RugpullAlarm({ tools, onOpen }) {
   if (!tools.length) return null;
+  const names = tools.map((t) => `${t.server_id}:${t.name}`).join(", ");
   return (
-    <div className="animate-fade-in border-b-2 border-bad bg-[repeating-linear-gradient(135deg,rgb(244_63_94/0.22)_0_18px,rgb(244_63_94/0.12)_18px_36px)]">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-bad/10 px-6 py-4">
-        <div className="flex size-12 shrink-0 animate-pulse items-center justify-center rounded-full bg-bad text-2xl shadow-[0_0_30px_rgb(244_63_94/0.7)]">
-          🚨
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-xl font-black uppercase tracking-wide text-white">Rug pull detected · tool blocked</div>
-          <div className="mt-0.5 text-sm text-rose-100">
-            {tools.map((t) => (
-              <span key={t.tool_key} className="mr-3 font-mono font-semibold">
-                {t.server_id}:{t.name}
-              </span>
-            ))}
-            changed its definition after it was approved. Its live fingerprint no longer matches the blockchain, so
-            ToolLock is blocking it.
+    <>
+      <div className="pointer-events-none fixed inset-0 z-50 border-[3px] border-danger" aria-hidden />
+      <div role="alert" className="animate-band bg-danger text-surface">
+        <div className="flex items-center gap-8 px-10 py-4">
+          <div className="min-w-0 flex-1">
+            <div className="t-label opacity-90">Integrity violation</div>
+            <div className="mt-1.5 text-[20px] font-semibold leading-tight">
+              <span className="font-mono font-medium">{names}</span> changed after approval — tool blocked
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => onOpen(tools[0].tool_key)}
+            className="t-label inline-flex h-9 items-center gap-2 rounded-[6px] border border-surface bg-surface px-4 text-danger transition-colors duration-100 hover:bg-danger-bg"
+          >
+            See exactly what changed <ArrowRight />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => onOpen(tools[0].tool_key)}
-          className="rounded-md bg-white px-5 py-2.5 text-sm font-bold text-bad shadow-lg transition hover:bg-rose-50"
-        >
-          See exactly what changed →
-        </button>
       </div>
-    </div>
+    </>
   );
 }
