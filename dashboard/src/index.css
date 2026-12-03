@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --color-ink-950: #07090d;
+  --color-ink-900: #0c1017;
+  --color-ink-850: #10151e;
+  --color-ink-800: #151b26;
+  --color-ink-700: #1f2734;
+  --color-ink-600: #2c3646;
+  --color-ink-400: #6b7889;
+  --color-ink-300: #93a0b2;
+  --color-ink-100: #dbe2ec;
+
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-bad: #f43f5e;
+  --color-accent: #7dd3fc;
+
+  --animate-alarm: alarm 1.6s ease-in-out infinite;
+  --animate-fade-in: fade-in 0.35s ease-out;
+
+  @keyframes alarm {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(244 63 94 / 0.55), inset 0 0 0 1px rgb(244 63 94 / 0.9); }
+    50% { box-shadow: 0 0 36px 4px rgb(244 63 94 / 0.35), inset 0 0 0 1px rgb(244 63 94 / 1); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-ink-950 text-ink-100 font-sans antialiased;
+  background-image:
+    radial-gradient(circle at 15% -10%, rgb(125 211 252 / 0.06), transparent 40%),
+    linear-gradient(rgb(255 255 255 / 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.018) 1px, transparent 1px);
+  background-size: auto, 32px 32px, 32px 32px;
+}
+
+/* subtle scrollbars for the dark theme */
+* { scrollbar-width: thin; scrollbar-color: var(--color-ink-600) transparent; }
+
+.label { @apply text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-400; }

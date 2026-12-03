@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError } from "./api.js";
+import { statusOf } from "./status.js";
+import TopBar from "./components/TopBar.jsx";
+import RugpullAlarm from "./components/RugpullAlarm.jsx";
+import Overview from "./components/Overview.jsx";
+import EventFeed from "./components/EventFeed.jsx";
+import { Button, Panel } from "./components/ui.jsx";
+
+const EVENT_POLL_MS = 2000;
+
+export default function App() {
+  const [tools, setTools] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [chain, setChain] = useState(null);
+  const [rugpull, setRugpull] = useState(false);
+  const [events, setEvents] = useState([]);
+  const [eventsError, setEventsError] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [rugpullBusy, setRugpullBusy] = useState(false);
+  const [busy, setBusy] = useState({}); // tool_key -> true while an action runs
+  const [notices, setNotices] = useState({}); // tool_key -> { kind, title, text, tx, reasons }
+  const [view, setView] = useState({ name: "overview" });
+
+  const loadTools = useCallback(async () => {
+    try {
+      const data = await api.tools();
+      setTools(data.tools);
+      setRugpull(data.rugpull_enabled);
+      setError(data.chain_error ? `Blockchain unavailable: ${data.chain_error}` : null);
+      if (!data.chain_error) api.chain().then(setChain).catch(() => setChain(null));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      setEvents((await api.events()).events);
+      setEventsError(false);
+    } catch {
+      setEventsError(true);
+    }
+  }, []);
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true; // React dev mode runs effects twice; load tools once
+      loadTools();
+    }
+    loadEvents();
+    const id = setInterval(loadEvents, EVENT_POLL_MS);
+    return () => clearInterval(id);
+  }, [loadTools, loadEvents]);
+
+  const setNotice = (key, notice) => setNotices((n) => ({ ...n, [key]: notice }));
+  const setToolBusy = (key, value) => setBusy((b) => ({ ...b, [key]: value }));
+
+  const runCheck = async () => {
+    setChecking(true);
+    try {
+      const result = await api.check();
+      // Show the integrity result straight away, then refresh scans in the background.
+      const byKey = Object.fromEntries(result.results.map((r) => [r.tool_key, r]));
+      setTools((ts) => ts.map((t) => (byKey[t.tool_key] ? { ...t, integrity: byKey[t.tool_key], def_hash: byKey[t.tool_key].live_hash } : t)));
+      // Old "approved" notices would be misleading after a check; refusals stay visible.
+      setNotices((n) => Object.fromEntries(Object.entries(n).filter(([, v]) => v?.kind === "bad")));
+      setError(null);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setChecking(false);
+      loadEvents();
+    }
+    loadTools();
+  };
+
+  const approve = async (tool) => {
+    const key = tool.tool_key;
+    setToolBusy(key, true);
+    setNotice(key, null);
+    try {
+      const res = await api.approve(key);
+      setNotice(key, { kind: "ok", title: `Approved on-chain · risk ${res.risk_score}`, tx: res.tx_hash });
+    } catch (e) {
+      setNotice(key, refusalNotice(e));
+    } finally {
+      setToolBusy(key, false);
+      loadEvents();
+      await loadTools();
+    }
+  };
+
+  const toggleRugpull = async () => {
+    setRugpullBusy(true);
+    try {
+      setRugpull((await api.setRugpull(!rugpull)).enabled);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setRugpullBusy(false);
+      loadEvents();
+    }
+  };
+
+  const counts = useMemo(() => {
+    const c = {};
+    for (const t of tools) c[statusOf(t)] = (c[statusOf(t)] || 0) + 1;
+    return c;
+  }, [tools]);
+
+  const changedTools = tools.filter((t) => statusOf(t) === "CHANGED");
+  const lastCheck = events.find((e) => e.type === "CHECK")?.ts;
+  const current = tools.find((t) => t.tool_key === view.key);
+
+  const open = (key) => setView({ name: "tool", key });
+
+  return (
+    <div className={`flex h-full flex-col ${changedTools.length ? "shadow-[inset_0_0_0_3px_rgb(244_63_94/0.8)]" : ""}`}>
+      <TopBar
+        counts={counts}
+        lastCheck={lastCheck}
+        chain={chain}
+        rugpull={rugpull}
+        rugpullBusy={rugpullBusy}
+        onToggleRugpull={toggleRugpull}
+        checking={checking}
+        onCheck={runCheck}
+        onHome={() => setView({ name: "overview" })}
+      />
+      <RugpullAlarm tools={changedTools} onOpen={open} />
+      {error && (
+        <div className="border-b border-warn/40 bg-warn/10 px-6 py-2 font-mono text-xs text-warn">⚠ {error}</div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        <main className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
+          {view.name === "tool" && current ? (
+            <Placeholder tool={current} onBack={() => setView({ name: "overview" })} />
+          ) : (
+            <Overview tools={tools} loading={loading} notices={notices} busy={busy} onApprove={approve} onOpen={open} />
+          )}
+        </main>
+        <div className="hidden w-[340px] shrink-0 lg:block">
+          <EventFeed events={events} error={eventsError} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function refusalNotice(e) {
+  if (e instanceof ApiError && e.status === 409 && e.detail?.verdict) {
+    const d = e.detail;
+    return {
+      kind: "bad",
+      title: `Approval refused: ${d.verdict} (rules ${d.rules_score}, AI ${d.ai_score ?? "n/a"})`,
+      reasons: d.reasons,
+    };
+  }
+  return { kind: "bad", title: "Action failed", text: e.message };
+}
+
+function Placeholder({ tool, onBack }) {
+  return (
+    <Panel className="p-6">
+      <div className="font-mono">{tool.server_id}:{tool.name}</div>
+      <Button className="mt-4" onClick={onBack}>← Back</Button>
+    </Panel>
+  );
+}
