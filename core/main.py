@@ -71,6 +71,8 @@ def find_live_tool(tool_key: str) -> tuple[dict, set[str]]:
     for tool in tools:
         if tool["tool_key"] == key:
             return tool, {t["name"] for t in tools}
+    if errors:  # the tool may exist on a server that failed to answer
+        raise HTTPException(503, detail={"error": f"could not fetch live tools: {errors}", "fetch_errors": errors})
     raise HTTPException(404, detail={"error": f"no live tool with tool_key {key}", "fetch_errors": errors})
 
 

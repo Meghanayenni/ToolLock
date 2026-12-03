@@ -7,6 +7,7 @@ definition at startup (like the weather rug pull) is picked up immediately.
 import asyncio
 import os
 import sys
+import threading
 from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
@@ -60,5 +61,11 @@ async def fetch_all() -> tuple[list[dict], dict[str, str]]:
     return tools, errors
 
 
+# One fetch at a time: overlapping API requests would otherwise start many
+# server processes at once, which is slow and can make a fetch fail.
+_FETCH_LOCK = threading.Lock()
+
+
 def fetch_all_sync() -> tuple[list[dict], dict[str, str]]:
-    return asyncio.run(fetch_all())
+    with _FETCH_LOCK:
+        return asyncio.run(fetch_all())
