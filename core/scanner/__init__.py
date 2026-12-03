@@ -33,13 +33,14 @@ def _top_rule_reasons(findings: list[dict], limit: int = 3) -> list[str]:
     return reasons[:limit]
 
 
-def scan_tool(tool: dict, known_tool_names: set[str] | None = None, use_ai: bool = True) -> dict:
-    """Scan one tool definition and return the full result."""
+def scan_tool(tool: dict, known_tool_names: set[str] | None = None, use_ai: bool = True,
+              fresh_ai: bool = False) -> dict:
+    """Scan one tool definition. fresh_ai=True ignores the AI cache."""
     h = def_hash(tool)
     findings = scan_rules(tool, known_tool_names)
     r_score = rules_score(findings)
 
-    ai, ai_status = judge(tool, h) if use_ai else (None, "skipped: AI disabled")
+    ai, ai_status = judge(tool, h, use_cache=not fresh_ai) if use_ai else (None, "skipped: AI disabled")
     if ai:
         score = max(r_score, ai["risk_score"])  # AI may raise the risk, never lower it
         reasons = ai["reasons"] or _top_rule_reasons(findings)
