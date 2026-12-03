@@ -231,7 +231,7 @@ export default function App() {
           )}
         </main>
         <div className="hidden w-[340px] shrink-0 lg:block">
-          <EventFeed events={events} error={eventsError} />
+          <EventFeed events={events} error={eventsError} onOpenTool={open} />
         </div>
       </div>
     </div>
