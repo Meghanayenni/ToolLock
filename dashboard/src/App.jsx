@@ -6,7 +6,7 @@ import RugpullAlarm from "./components/RugpullAlarm.jsx";
 import Overview from "./components/Overview.jsx";
 import EventFeed from "./components/EventFeed.jsx";
 import ChangeAlert from "./components/ChangeAlert.jsx";
-import { Button, Panel } from "./components/ui.jsx";
+import ToolDetail from "./components/ToolDetail.jsx";
 
 const EVENT_POLL_MS = 2000;
 
@@ -20,7 +20,7 @@ export default function App() {
   const [eventsError, setEventsError] = useState(false);
   const [checking, setChecking] = useState(false);
   const [rugpullBusy, setRugpullBusy] = useState(false);
-  const [busy, setBusy] = useState({}); // tool_key -> true while an action runs
+  const [busy, setBusy] = useState({}); // tool_key -> "approve" | "scan" | "revoke" while it runs
   const [notices, setNotices] = useState({}); // tool_key -> { kind, title, text, tx, reasons }
   const [view, setView] = useState({ name: "overview" });
 
@@ -82,13 +82,53 @@ export default function App() {
 
   const approve = async (tool) => {
     const key = tool.tool_key;
-    setToolBusy(key, true);
+    setToolBusy(key, "approve");
     setNotice(key, null);
     try {
       const res = await api.approve(key);
       setNotice(key, { kind: "ok", title: `Approved on-chain · risk ${res.risk_score}`, tx: res.tx_hash });
     } catch (e) {
       setNotice(key, refusalNotice(e));
+    } finally {
+      setToolBusy(key, false);
+      loadEvents();
+      await loadTools();
+    }
+  };
+
+  const rescan = async (tool) => {
+    const key = tool.tool_key;
+    setToolBusy(key, "scan");
+    setNotice(key, null);
+    try {
+      const { scan } = await api.scan(key);
+      setTools((ts) => ts.map((t) => (t.tool_key === key ? { ...t, scan } : t)));
+      setNotice(key, {
+        kind: "info",
+        title: `Re-scanned: ${scan.verdict} · risk ${scan.risk_score} (rules ${scan.rules_score}, AI ${scan.ai_score ?? "n/a"})`,
+        text: scan.ai_score == null ? `AI judge: ${scan.ai_status}` : undefined,
+      });
+    } catch (e) {
+      setNotice(key, { kind: "bad", title: "Re-scan failed", text: e.message });
+    } finally {
+      setToolBusy(key, false);
+      loadEvents();
+    }
+  };
+
+  const revokeTool = async (tool) => {
+    const key = tool.tool_key;
+    setToolBusy(key, "revoke");
+    setNotice(key, null);
+    try {
+      const res = await api.revoke(key);
+      setNotice(key, {
+        kind: "bad",
+        title: `${tool.server_id}:${tool.name} is now blocked for every agent using this registry.`,
+        tx: res.tx_hash,
+      });
+    } catch (e) {
+      setNotice(key, { kind: "bad", title: "Revoke failed", text: e.message });
     } finally {
       setToolBusy(key, false);
       loadEvents();
@@ -175,7 +215,17 @@ export default function App() {
               onBack={() => setView({ name: "overview" })}
             />
           ) : view.name === "tool" && current ? (
-            <Placeholder tool={current} onBack={() => setView({ name: "overview" })} />
+            <ToolDetail
+              tool={current}
+              chain={chain}
+              notice={notices[current.tool_key]}
+              busy={busy[current.tool_key]}
+              onApprove={() => approve(current)}
+              onRescan={() => rescan(current)}
+              onRevoke={() => revokeTool(current)}
+              onOpenAlert={() => setView({ name: "alert", key: current.tool_key })}
+              onBack={() => setView({ name: "overview" })}
+            />
           ) : (
             <Overview tools={tools} loading={loading} notices={notices} busy={busy} onApprove={approve} onOpen={open} />
           )}
@@ -198,13 +248,4 @@ export function refusalNotice(e) {
     };
   }
   return { kind: "bad", title: "Action failed", text: e.message };
-}
-
-function Placeholder({ tool, onBack }) {
-  return (
-    <Panel className="p-6">
-      <div className="font-mono">{tool.server_id}:{tool.name}</div>
-      <Button className="mt-4" onClick={onBack}>← Back</Button>
-    </Panel>
-  );
 }
