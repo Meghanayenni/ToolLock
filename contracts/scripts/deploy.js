@@ -1,6 +1,19 @@
 // Deploys ToolRegistry. Usage (with `npx hardhat node` running in another terminal):
 //   npx hardhat run scripts/deploy.js --network localhost
-const { ethers, network } = require("hardhat");
+// Also writes the contract ABI to core/abi/ToolRegistry.json for the Python backend.
+const fs = require("fs");
+const path = require("path");
+const hre = require("hardhat");
+const { ethers, network } = hre;
+
+const ABI_FILE = path.join(__dirname, "..", "..", "core", "abi", "ToolRegistry.json");
+
+async function exportAbi() {
+  const artifact = await hre.artifacts.readArtifact("ToolRegistry");
+  fs.mkdirSync(path.dirname(ABI_FILE), { recursive: true });
+  fs.writeFileSync(ABI_FILE, JSON.stringify(artifact.abi, null, 2) + "\n");
+  console.log(`ABI written to: ${path.relative(process.cwd(), ABI_FILE)}`);
+}
 
 async function main() {
   const [deployer] = await ethers.getSigners();
@@ -14,6 +27,7 @@ async function main() {
 
   console.log(`ToolRegistry deployed to: ${address}`);
   console.log(`Deploy tx: ${tx.hash}`);
+  await exportAbi();
   console.log(`\nPut this in your .env:\nREGISTRY_ADDRESS=${address}`);
 }
 
