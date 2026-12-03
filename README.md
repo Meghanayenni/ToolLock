@@ -87,6 +87,23 @@ curl -X POST localhost:8000/check                                       # weathe
 The Hardhat node keeps its chain in memory: after restarting it, redeploy and
 delete `toollock.db` so the local approvals match the new, empty chain.
 
+### 5. Dashboard
+
+With the chain and the API running (steps 1 and 4):
+
+```bash
+cd dashboard
+npm install
+npm run dev                      # http://localhost:5173
+```
+
+The API address defaults to `http://localhost:8000`; set `VITE_API_URL` in
+`dashboard/.env` to change it.
+
+The whole demo works by clicking: **Approve on-chain** (weather) →
+**Simulate rug pull** → **Run integrity check** → **See exactly what changed** →
+**Re-scan & re-approve** (refused) → **Revoke approval on-chain**.
+
 ### Simulating a rug pull
 
 To simulate a rug pull by hand, create the empty file `servers/.rugpull` and run
