@@ -4,8 +4,6 @@ ToolLock protects AI agents from poisoned and "rug-pulled" MCP tools: it scans e
 tool before it is trusted, locks the approved definition's fingerprint on the
 blockchain, and blocks any tool that silently changes later.
 
-> Work in progress. See `SPEC.md` for the full design.
-
 ## How to run
 
 Requirements: Node.js 20+ and Python 3.11+.
