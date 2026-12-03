@@ -1,16 +1,18 @@
 """Scanner: rules + AI judge -> one risk score and verdict (SPEC section 7).
 
-risk_score = round(0.6 * rules_score + 0.4 * ai_score)   when the AI answered
-risk_score = rules_score                                  when it did not
+risk_score = max(rules_score, ai_score)   when the AI answered
+risk_score = rules_score                  when it did not
 verdict: < 30 SAFE, 30-69 SUSPICIOUS, >= 70 MALICIOUS
+
+Design decision: the AI judge can only escalate risk, never reduce it. The
+rules are deterministic evidence; a description crafted to talk the model into
+a low score must still be caught by them. Both scores stay in the result
+(rules_score, ai_score) so the UI can show e.g. "rules: 100, AI: 85".
 """
 
 from core.fingerprint import def_hash, tool_key
 from core.scanner.ai_judge import judge
 from core.scanner.rules import SEVERITY_WEIGHT, attack_types, rules_score, scan_rules
-
-RULES_WEIGHT = 0.6
-AI_WEIGHT = 0.4
 
 
 def verdict_for(score: int) -> str:
@@ -39,7 +41,7 @@ def scan_tool(tool: dict, known_tool_names: set[str] | None = None, use_ai: bool
 
     ai, ai_status = judge(tool, h) if use_ai else (None, "skipped: AI disabled")
     if ai:
-        score = round(RULES_WEIGHT * r_score + AI_WEIGHT * ai["risk_score"])
+        score = max(r_score, ai["risk_score"])  # AI may raise the risk, never lower it
         reasons = ai["reasons"] or _top_rule_reasons(findings)
         types = sorted(set(attack_types(findings)) | set(ai["attack_types"]))
         ai_quotes = ai["suspicious_quotes"]

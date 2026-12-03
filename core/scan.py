@@ -48,9 +48,9 @@ def print_report(results: list[dict], title: str) -> None:
     print(title)
     print("=" * 100)
     for r in results:
-        ai = f"AI {r['ai_score']} ({r['ai_verdict']})" if r["ai_score"] is not None else r["ai_status"]
+        ai = f"AI: {r['ai_score']} ({r['ai_verdict']}, {r['ai_status']})" if r["ai_score"] is not None else f"AI: {r['ai_status']}"
         print(f"\n{ICON[r['verdict']]} {r['server_id']}:{r['name']}   risk {r['risk_score']}/100")
-        print(f"    rules {r['rules_score']} | {ai}")
+        print(f"    rules: {r['rules_score']}, {ai}   (final = the higher of the two)")
         print(f"    def_hash {r['def_hash']}")
         if r["attack_types"]:
             print(f"    attack types: {', '.join(r['attack_types'])}")
