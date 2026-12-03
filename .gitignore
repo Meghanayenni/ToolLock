@@ -1,0 +1,10 @@
+node_modules
+.env
+__pycache__
+venv
+servers/.rugpull
+artifacts
+cache
+*.db
+CLAUDE.md
+PROMPTS.md
