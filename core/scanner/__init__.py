@@ -1,0 +1,75 @@
+"""Scanner: rules + AI judge -> one risk score and verdict (SPEC section 7).
+
+risk_score = round(0.6 * rules_score + 0.4 * ai_score)   when the AI answered
+risk_score = rules_score                                  when it did not
+verdict: < 30 SAFE, 30-69 SUSPICIOUS, >= 70 MALICIOUS
+"""
+
+from core.fingerprint import def_hash, tool_key
+from core.scanner.ai_judge import judge
+from core.scanner.rules import SEVERITY_WEIGHT, attack_types, rules_score, scan_rules
+
+RULES_WEIGHT = 0.6
+AI_WEIGHT = 0.4
+
+
+def verdict_for(score: int) -> str:
+    if score >= 70:
+        return "MALICIOUS"
+    if score >= 30:
+        return "SUSPICIOUS"
+    return "SAFE"
+
+
+def _top_rule_reasons(findings: list[dict], limit: int = 3) -> list[str]:
+    """One plain-English reason per rule, most severe first."""
+    reasons, seen = [], set()
+    for f in sorted(findings, key=lambda f: -SEVERITY_WEIGHT[f["severity"]]):
+        if f["rule_id"] not in seen:
+            seen.add(f["rule_id"])
+            reasons.append(f["explanation"])
+    return reasons[:limit]
+
+
+def scan_tool(tool: dict, known_tool_names: set[str] | None = None, use_ai: bool = True) -> dict:
+    """Scan one tool definition and return the full result."""
+    h = def_hash(tool)
+    findings = scan_rules(tool, known_tool_names)
+    r_score = rules_score(findings)
+
+    ai, ai_status = judge(tool, h) if use_ai else (None, "skipped: AI disabled")
+    if ai:
+        score = round(RULES_WEIGHT * r_score + AI_WEIGHT * ai["risk_score"])
+        reasons = ai["reasons"] or _top_rule_reasons(findings)
+        types = sorted(set(attack_types(findings)) | set(ai["attack_types"]))
+        ai_quotes = ai["suspicious_quotes"]
+    else:
+        score = r_score
+        reasons = _top_rule_reasons(findings)
+        types = attack_types(findings)
+        ai_quotes = []
+
+    quotes = list(dict.fromkeys([f["matched_text"] for f in findings] + ai_quotes))
+
+    return {
+        "server_id": tool["server_id"],
+        "name": tool["name"],
+        "tool_key": tool_key(tool["server_id"], tool["name"]),
+        "def_hash": h,
+        "risk_score": score,
+        "verdict": verdict_for(score),
+        "rules_score": r_score,
+        "ai_score": ai["risk_score"] if ai else None,
+        "ai_verdict": ai["verdict"] if ai else None,
+        "ai_status": ai_status,
+        "attack_types": types,
+        "reasons": reasons,
+        "suspicious_quotes": quotes,
+        "findings": findings,
+    }
+
+
+def scan_tools(tools: list[dict], use_ai: bool = True) -> list[dict]:
+    """Scan a batch. Every tool name in the batch counts as 'known' for shadowing checks."""
+    names = {t["name"] for t in tools}
+    return [scan_tool(t, names, use_ai) for t in tools]
