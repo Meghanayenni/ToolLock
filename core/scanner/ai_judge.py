@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent.parent
 CACHE_FILE = ROOT / "cache" / "ai_judge.json"
 TIMEOUT_MS = 20_000
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 VERDICTS = {"SAFE", "SUSPICIOUS", "MALICIOUS"}
 ATTACK_TYPES = {"tool_poisoning", "shadowing", "exfiltration", "obfuscation"}
