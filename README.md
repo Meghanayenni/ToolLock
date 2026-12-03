@@ -36,6 +36,22 @@ python -m core.list_tools        # server, tool name, tool_key, def_hash for eve
 python -m core.check_hashes      # proves hashes are stable and the rug pull changes only weather
 ```
 
+### 3. Scanner (rules + AI judge)
+
+Optional: copy `.env.example` to `.env` and set `GEMINI_API_KEY` to turn on the AI
+judge. Without a key the scanner runs on the rule engine alone.
+
+```bash
+python -m core.scan              # readable risk report for every tool
+python -m core.scan --verify     # also scans the rug-pulled weather tool and checks the expected verdicts
+python -m core.scan --no-ai      # rules only
+```
+
+AI answers are cached by `def_hash` in `cache/ai_judge.json`; delete that file to
+force a fresh AI opinion.
+
+### Simulating a rug pull
+
 To simulate a rug pull by hand, create the empty file `servers/.rugpull` and run
 `python -m core.list_tools` again: only the weather tool's `def_hash` changes.
 Delete the file to go back to the clean version.
