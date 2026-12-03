@@ -50,6 +50,43 @@ python -m core.scan --no-ai      # rules only
 AI answers are cached by `def_hash` in `cache/ai_judge.json`; delete that file to
 force a fresh AI opinion.
 
+### 4. Backend API (chain + integrity monitor)
+
+1. Start the local chain and deploy (see step 1). Keep `npx hardhat node` running.
+2. In `.env`, set `CHAIN_PRIVATE_KEY` (Account #0 from the node output) and
+   `REGISTRY_ADDRESS` (from the deploy output). See `.env.example`.
+3. Start the API from the repo root:
+
+```bash
+uvicorn core.main:app --port 8000
+```
+
+Interactive docs: http://localhost:8000/docs
+
+| Endpoint | What it does |
+|---|---|
+| `GET /tools` | live tools with live hash, scan result and on-chain status |
+| `POST /scan/{tool_key}` | rescan, asking the AI judge afresh |
+| `POST /approve/{tool_key}` | store the full definition locally and write its hash on-chain; returns the tx hash. MALICIOUS tools get HTTP 409 unless the body is `{"force": true}` |
+| `POST /revoke/{tool_key}` | revoke the on-chain approval |
+| `POST /check` | re-fetch all tools and compare with the chain: VERIFIED / UNAPPROVED / REVOKED / CHANGED, with a diff for CHANGED |
+| `POST /demo/rugpull` | body `{"enabled": true}` or `false`: switch the weather rug pull on or off |
+| `GET /events` | event feed |
+| `GET /chain` | RPC URL, chain id, contract address, backend account |
+
+Core demo with curl (Git Bash / macOS / Linux):
+
+```bash
+W=0x2ebd05f5133a731cd7da06ef57a78136cb4f59292badbf8a84df6be7bd1be91f   # weather:get_weather
+curl -X POST localhost:8000/approve/$W                                  # -> tx_hash
+curl -X POST localhost:8000/check                                       # weather VERIFIED
+curl -X POST localhost:8000/demo/rugpull -H "Content-Type: application/json" -d '{"enabled":true}'
+curl -X POST localhost:8000/check                                       # weather CHANGED + diff
+```
+
+The Hardhat node keeps its chain in memory: after restarting it, redeploy and
+delete `toollock.db` so the local approvals match the new, empty chain.
+
 ### Simulating a rug pull
 
 To simulate a rug pull by hand, create the empty file `servers/.rugpull` and run
