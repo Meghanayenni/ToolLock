@@ -133,6 +133,7 @@ def list_events(limit: int = 100) -> list[dict]:
     events = []
     for row in rows:
         event = dict(row)
-        event["data"] = json.loads(event.pop("data_json")) if event["data_json"] else None
+        raw = event.pop("data_json")
+        event["data"] = json.loads(raw) if raw else None
         events.append(event)
     return events
