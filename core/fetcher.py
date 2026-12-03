@@ -51,13 +51,18 @@ async def fetch_all() -> tuple[list[dict], dict[str, str]]:
     Returns (tools, errors). One broken server does not stop the others;
     its error message is returned in `errors` keyed by server_id.
     """
+    # Servers start in parallel; results keep the SERVERS order so output is stable.
+    results = await asyncio.gather(
+        *(asyncio.wait_for(fetch_server(sid, script), FETCH_TIMEOUT_SECONDS) for sid, script in SERVERS.items()),
+        return_exceptions=True,
+    )
     tools: list[dict] = []
     errors: dict[str, str] = {}
-    for server_id, script in SERVERS.items():
-        try:
-            tools += await asyncio.wait_for(fetch_server(server_id, script), FETCH_TIMEOUT_SECONDS)
-        except Exception as exc:  # noqa: BLE001 - report any failure per server
-            errors[server_id] = f"{type(exc).__name__}: {exc}"
+    for server_id, result in zip(SERVERS, results):
+        if isinstance(result, BaseException):  # report any failure per server
+            errors[server_id] = f"{type(result).__name__}: {result}"
+        else:
+            tools += result
     return tools, errors
 
 

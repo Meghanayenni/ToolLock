@@ -8,6 +8,8 @@ where uvicorn's event loop cannot start subprocesses.
 """
 
 import os
+import threading
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -21,6 +23,10 @@ from core.fingerprint import fingerprint
 from core.scanner import scan_tool
 
 RUGPULL_FLAG = SERVERS_DIR / ".rugpull"
+# Starting the 3 MCP servers takes a few seconds, so a fetch is reused for a few
+# seconds by the calls that follow an action (e.g. /tools right after /check).
+# /check always fetches fresh, and toggling the rug pull clears the cache.
+FETCH_CACHE_SECONDS = 5.0
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 
 
@@ -59,15 +65,31 @@ def normalize_key(tool_key: str) -> str:
     return key if key.startswith("0x") else "0x" + key
 
 
-def live_tools() -> tuple[list[dict], dict[str, str]]:
-    tools, errors = fetch_all_sync()
-    return [fingerprint(t) for t in tools], errors
+_fetch_lock = threading.Lock()
+_fetch_cache: dict = {"at": 0.0, "value": None}
 
 
-def find_live_tool(tool_key: str) -> tuple[dict, set[str]]:
+def live_tools(fresh: bool = False) -> tuple[list[dict], dict[str, str]]:
+    """Fingerprinted live tools. Reuses a fetch younger than FETCH_CACHE_SECONDS unless fresh=True."""
+    with _fetch_lock:
+        age = time.monotonic() - _fetch_cache["at"]
+        if fresh or _fetch_cache["value"] is None or age > FETCH_CACHE_SECONDS:
+            tools, errors = fetch_all_sync()
+            value = ([fingerprint(t) for t in tools], errors)
+            # Never cache a failed fetch: the next call should try again.
+            _fetch_cache.update(at=time.monotonic() if not errors else 0.0, value=value)
+        return _fetch_cache["value"]
+
+
+def clear_fetch_cache() -> None:
+    with _fetch_lock:
+        _fetch_cache.update(at=0.0, value=None)
+
+
+def find_live_tool(tool_key: str, fresh: bool = False) -> tuple[dict, set[str]]:
     """Return (tool, all live tool names) or raise 404."""
     key = normalize_key(tool_key)
-    tools, errors = live_tools()
+    tools, errors = live_tools(fresh)
     for tool in tools:
         if tool["tool_key"] == key:
             return tool, {t["name"] for t in tools}
@@ -119,7 +141,7 @@ def get_tools():
 @app.post("/scan/{tool_key}")
 def rescan(tool_key: str):
     """Scan the live definition again, asking the AI judge afresh."""
-    tool, names = find_live_tool(tool_key)
+    tool, names = find_live_tool(tool_key, fresh=True)
     return {"tool": public_tool(tool), "scan": get_or_scan(tool, names, force=True)}
 
 
@@ -187,7 +209,7 @@ def revoke(tool_key: str):
 @app.post("/check")
 def check():
     """Re-fetch all tools and compare with the chain (what an agent runs on startup)."""
-    return monitor.check()
+    return monitor.check(fetched=live_tools(fresh=True))
 
 
 @app.get("/demo/rugpull")
@@ -202,6 +224,7 @@ def set_rugpull(body: RugpullRequest):
         RUGPULL_FLAG.touch()
     else:
         RUGPULL_FLAG.unlink(missing_ok=True)
+    clear_fetch_cache()
     db.log_event("DEMO_RUGPULL", f"Demo: rug pull {'ENABLED' if body.enabled else 'disabled'} on the weather server",
                  data={"enabled": body.enabled})
     return {"enabled": RUGPULL_FLAG.exists()}

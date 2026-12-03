@@ -91,9 +91,10 @@ def status_for(tool: dict) -> dict:
     return result
 
 
-def check(log_events: bool = True) -> dict:
-    """Re-fetch every live tool and compare it with the chain."""
-    tools, errors = fetch_all_sync()
+def check(log_events: bool = True, fetched: tuple[list[dict], dict] | None = None) -> dict:
+    """Compare every live tool with the chain. Fetches the tools unless `fetched`
+    (the (tools, errors) result of a fetch made just now) is given."""
+    tools, errors = fetched if fetched is not None else fetch_all_sync()
     results = [status_for(fingerprint(t)) for t in tools]
     summary = {s: sum(1 for r in results if r["status"] == s) for s in STATUSES}
 
