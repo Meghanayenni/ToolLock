@@ -5,6 +5,7 @@ import TopBar from "./components/TopBar.jsx";
 import RugpullAlarm from "./components/RugpullAlarm.jsx";
 import Overview from "./components/Overview.jsx";
 import EventFeed from "./components/EventFeed.jsx";
+import ChangeAlert from "./components/ChangeAlert.jsx";
 import { Button, Panel } from "./components/ui.jsx";
 
 const EVENT_POLL_MS = 2000;
@@ -117,7 +118,34 @@ export default function App() {
   const lastCheck = events.find((e) => e.type === "CHECK")?.ts;
   const current = tools.find((t) => t.tool_key === view.key);
 
-  const open = (key) => setView({ name: "tool", key });
+  const open = (key) => {
+    const tool = tools.find((t) => t.tool_key === key);
+    setView({ name: tool && statusOf(tool) === "CHANGED" ? "alert" : "tool", key });
+  };
+
+  // Change alert actions. They return results so the alert can tell the story.
+  const rescanApprove = async (key) => {
+    try {
+      // /approve scans the live definition (rules + AI) unless this exact def_hash
+      // was already scanned, which it was when the tools reloaded after the check.
+      return await api.approve(key);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.detail?.verdict) return { refused: e.detail };
+      throw e;
+    } finally {
+      loadEvents();
+      loadTools();
+    }
+  };
+
+  const revoke = async (key) => {
+    try {
+      return await api.revoke(key);
+    } finally {
+      loadEvents();
+      loadTools();
+    }
+  };
 
   return (
     <div className={`flex h-full flex-col ${changedTools.length ? "shadow-[inset_0_0_0_3px_rgb(244_63_94/0.8)]" : ""}`}>
@@ -138,7 +166,15 @@ export default function App() {
       )}
       <div className="flex min-h-0 flex-1">
         <main className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
-          {view.name === "tool" && current ? (
+          {view.name === "alert" && current ? (
+            <ChangeAlert
+              key={current.tool_key}
+              tool={current}
+              onRescanApprove={rescanApprove}
+              onRevoke={revoke}
+              onBack={() => setView({ name: "overview" })}
+            />
+          ) : view.name === "tool" && current ? (
             <Placeholder tool={current} onBack={() => setView({ name: "overview" })} />
           ) : (
             <Overview tools={tools} loading={loading} notices={notices} busy={busy} onApprove={approve} onOpen={open} />
