@@ -186,6 +186,9 @@ def approve(tool_key: str, body: ApproveRequest | None = None):
         "risk_score": scan["risk_score"],
         "verdict": scan["verdict"],
         "onchain": chain.get_approval(tool["tool_key"]),
+        # The tool's integrity right after the write, so the dashboard can update the
+        # card without waiting for a full /tools reload (slow on a public testnet).
+        "integrity": monitor.status_for(tool),
     }
 
 

@@ -16,6 +16,7 @@ The ABI is exported by contracts/scripts/deploy.js to core/abi/ToolRegistry.json
 import json
 import os
 import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -116,6 +117,25 @@ def _explain(exc: Exception) -> str:
 # each write waits 10-20 s for its block.
 _send_lock = threading.Lock()
 
+# A public RPC is load-balanced: right after a write is mined, a read can land on a
+# node that has not seen that block yet and return the old state. So for a minute
+# after we write a tool, its reads ask for the state at (at least) that block.
+FRESH_READ_SECONDS = 60
+_written_at: dict[bytes, tuple[int, float]] = {}  # tool_key -> (block number, when)
+
+
+def _read(fn, tool_key: bytes):
+    """Call a view function, never returning state older than our last write."""
+    written = _written_at.get(tool_key)
+    if not written or time.time() - written[1] > FRESH_READ_SECONDS:
+        return fn.call()
+    for _ in range(10):
+        try:
+            return fn.call(block_identifier=written[0])
+        except Exception:  # this node does not have the block yet
+            time.sleep(1)
+    return fn.call()
+
 
 def _send(fn) -> dict:
     """Sign, send and wait for a contract write. Returns tx hash, block and sender."""
@@ -142,20 +162,25 @@ def _send(fn) -> dict:
 
 # --- contract calls --------------------------------------------------------
 
+def _remember_write(key: bytes, tx: dict) -> dict:
+    _written_at[key] = (tx["block_number"], time.time())
+    return tx
+
+
 def approve(tool_key: str, def_hash: str, risk_score: int) -> dict:
-    contract = _connect()[1]
-    return _send(contract.functions.approve(_to_bytes32(tool_key), _to_bytes32(def_hash), int(risk_score)))
+    contract, key = _connect()[1], _to_bytes32(tool_key)
+    return _remember_write(key, _send(contract.functions.approve(key, _to_bytes32(def_hash), int(risk_score))))
 
 
 def revoke(tool_key: str) -> dict:
-    contract = _connect()[1]
-    return _send(contract.functions.revoke(_to_bytes32(tool_key)))
+    contract, key = _connect()[1], _to_bytes32(tool_key)
+    return _remember_write(key, _send(contract.functions.revoke(key)))
 
 
 def get_approval(tool_key: str) -> dict | None:
     """The on-chain record, or None if this tool was never approved."""
-    contract = _connect()[1]
-    def_hash, approver, timestamp, risk_score, active = contract.functions.getApproval(_to_bytes32(tool_key)).call()
+    contract, key = _connect()[1], _to_bytes32(tool_key)
+    def_hash, approver, timestamp, risk_score, active = _read(contract.functions.getApproval(key), key)
     if timestamp == 0:
         return None
     return {
@@ -168,8 +193,8 @@ def get_approval(tool_key: str) -> dict | None:
 
 
 def verify(tool_key: str, def_hash: str) -> bool:
-    contract = _connect()[1]
-    return contract.functions.verify(_to_bytes32(tool_key), _to_bytes32(def_hash)).call()
+    contract, key = _connect()[1], _to_bytes32(tool_key)
+    return _read(contract.functions.verify(key, _to_bytes32(def_hash)), key)
 
 
 def info() -> dict:
