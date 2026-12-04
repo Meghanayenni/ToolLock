@@ -103,8 +103,8 @@ transaction: they only read the chain. A refused approval never reaches the chai
 | **Tool inventory:** every tool scanned, malicious ones refused | **Rug pull detected:** the approved tool changed and is blocked |
 | ![What changed](screenshots/change-diff.png) | ![Refused and revoked](screenshots/refused-revoked.png) |
 | **What changed:** on-chain vs live fingerprint and a side-by-side diff | **Response:** re-approval refused, approval revoked on-chain |
-| ![Tool detail](screenshots/tool-detail.png) | ![Sepolia pending](screenshots/sepolia-pending.png) |
-| **Tool detail:** plain-English reasons, findings, risk gauge | **Sepolia:** pending transaction, Etherscan links |
+| ![Tool detail](screenshots/tool-detail.png) | |
+| **Tool detail:** plain-English reasons, findings, risk gauge | |
 
 ## How to run it locally
 
