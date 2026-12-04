@@ -5,7 +5,7 @@ agent may use it, locks the approved definition's fingerprint on the blockchain,
 blocks any tool whose definition silently changes afterwards.
 
 - Live registry on Sepolia: [`0x5F43cEBd37537EE4516d56AD911953C5c987Fe67`](https://sepolia.etherscan.io/address/0x5F43cEBd37537EE4516d56AD911953C5c987Fe67)
-- Design document: [TECHNICAL.md](TECHNICAL.md)
+- Technical report: [TECHNICAL.md](TECHNICAL.md)
 
 ## The problem
 
