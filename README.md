@@ -103,6 +103,11 @@ To deploy your own registry to Sepolia, put a throwaway wallet's key in
 npm run deploy:sepolia           # prints SEPOLIA_REGISTRY_ADDRESS and an Etherscan link
 ```
 
+The demo registry is live on Sepolia at
+[`0x5F43cEBd37537EE4516d56AD911953C5c987Fe67`](https://sepolia.etherscan.io/address/0x5F43cEBd37537EE4516d56AD911953C5c987Fe67).
+Only its owner (the deploying wallet) can approve or revoke, so deploy your own to
+run the demo yourself.
+
 The public RPC `https://ethereum-sepolia-rpc.publicnode.com` needs no API key.
 Each approve or revoke on Sepolia takes about 10–20 seconds to be mined; on Sepolia
 the dashboard links every transaction and the registry to sepolia.etherscan.io.
