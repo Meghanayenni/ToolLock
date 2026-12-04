@@ -72,7 +72,7 @@ Interactive docs: http://localhost:8000/docs
 | `POST /check` | re-fetch all tools and compare with the chain: VERIFIED / UNAPPROVED / REVOKED / CHANGED, with a diff for CHANGED |
 | `POST /demo/rugpull` | body `{"enabled": true}` or `false`: switch the weather rug pull on or off |
 | `GET /events` | event feed |
-| `GET /chain` | RPC URL, chain id, contract address, backend account |
+| `GET /chain` | network, RPC URL, chain id, contract address, backend account |
 
 Core demo with curl (Git Bash / macOS / Linux):
 
@@ -86,6 +86,26 @@ curl -X POST localhost:8000/check                                       # weathe
 
 The Hardhat node keeps its chain in memory: after restarting it, redeploy and
 delete `toollock.db` so the local approvals match the new, empty chain.
+
+#### Local chain or Sepolia
+
+`CHAIN_NETWORK` in `.env` picks the chain. Change that one line and restart the API:
+
+| `CHAIN_NETWORK` | Uses | Database |
+|---|---|---|
+| `local` (default) | `CHAIN_RPC_URL`, `CHAIN_PRIVATE_KEY`, `REGISTRY_ADDRESS` | `toollock.db` |
+| `sepolia` | `SEPOLIA_RPC_URL`, `SEPOLIA_PRIVATE_KEY`, `SEPOLIA_REGISTRY_ADDRESS` | `toollock-sepolia.db` |
+
+To deploy your own registry to Sepolia, put a throwaway wallet's key in
+`SEPOLIA_PRIVATE_KEY`, fund it with Sepolia test ETH from a faucet, then from `contracts/`:
+
+```bash
+npm run deploy:sepolia           # prints SEPOLIA_REGISTRY_ADDRESS and an Etherscan link
+```
+
+The public RPC `https://ethereum-sepolia-rpc.publicnode.com` needs no API key.
+Each approve or revoke on Sepolia takes about 10–20 seconds to be mined; on Sepolia
+the dashboard links every transaction and the registry to sepolia.etherscan.io.
 
 ### 5. Dashboard
 

@@ -15,8 +15,14 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = Path(os.getenv("TOOLLOCK_DB", ROOT / "toollock.db"))
+load_dotenv(ROOT / ".env")
+# Each chain gets its own database, so approvals made on the local chain never show
+# up against the Sepolia registry (and the reverse). TOOLLOCK_DB overrides this.
+_DEFAULT_DB = "toollock-sepolia.db" if os.getenv("CHAIN_NETWORK", "").strip().lower() == "sepolia" else "toollock.db"
+DB_PATH = Path(os.getenv("TOOLLOCK_DB") or ROOT / _DEFAULT_DB)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS approvals (

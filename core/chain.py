@@ -1,14 +1,21 @@
 """web3.py client for the ToolRegistry contract.
 
-Settings come from .env:
-  CHAIN_RPC_URL      default http://127.0.0.1:8545 (local Hardhat node)
-  CHAIN_PRIVATE_KEY  the contract owner's key (the ToolLock backend key)
-  REGISTRY_ADDRESS   deployed ToolRegistry address
+Settings come from .env. CHAIN_NETWORK picks the chain (default: local):
+
+  CHAIN_NETWORK=local      local Hardhat node
+    CHAIN_RPC_URL            default http://127.0.0.1:8545
+    CHAIN_PRIVATE_KEY        the contract owner's key (Hardhat Account #0)
+    REGISTRY_ADDRESS         deployed ToolRegistry address
+  CHAIN_NETWORK=sepolia    Sepolia testnet
+    SEPOLIA_RPC_URL          default https://ethereum-sepolia-rpc.publicnode.com
+    SEPOLIA_PRIVATE_KEY      the key that deployed the contract there
+    SEPOLIA_REGISTRY_ADDRESS deployed ToolRegistry address on Sepolia
 The ABI is exported by contracts/scripts/deploy.js to core/abi/ToolRegistry.json.
 """
 
 import json
 import os
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -21,6 +28,7 @@ from web3.exceptions import ContractCustomError, ContractLogicError
 ROOT = Path(__file__).resolve().parent.parent
 ABI_FILE = ROOT / "core" / "abi" / "ToolRegistry.json"
 DEFAULT_RPC_URL = "http://127.0.0.1:8545"
+DEFAULT_SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com"
 RECEIPT_TIMEOUT_SECONDS = 120
 
 
@@ -49,20 +57,39 @@ def _setting(name: str, default: str = "") -> str:
     return os.getenv(name, "").strip() or default
 
 
+def network() -> str:
+    """Which chain the backend uses: "local" or "sepolia"."""
+    return _setting("CHAIN_NETWORK", "local").lower()
+
+
+def _network_settings() -> tuple[str, str, str]:
+    """(rpc_url, registry_address, private_key) for the selected network."""
+    name = network()
+    if name == "sepolia":
+        rpc_url = _setting("SEPOLIA_RPC_URL", DEFAULT_SEPOLIA_RPC_URL)
+        address, key = _setting("SEPOLIA_REGISTRY_ADDRESS"), _setting("SEPOLIA_PRIVATE_KEY")
+        if not address or not key:
+            raise ChainError("CHAIN_NETWORK=sepolia needs SEPOLIA_REGISTRY_ADDRESS and SEPOLIA_PRIVATE_KEY in .env")
+    elif name == "local":
+        rpc_url = _setting("CHAIN_RPC_URL", DEFAULT_RPC_URL)
+        address, key = _setting("REGISTRY_ADDRESS"), _setting("CHAIN_PRIVATE_KEY")
+        if not address or not key:
+            raise ChainError("REGISTRY_ADDRESS and CHAIN_PRIVATE_KEY must be set in .env")
+    else:
+        raise ChainError(f"unknown CHAIN_NETWORK {name!r} (use local or sepolia)")
+    return rpc_url, address, key
+
+
 @lru_cache(maxsize=1)
 def _connect():
-    rpc_url = _setting("CHAIN_RPC_URL", DEFAULT_RPC_URL)
-    address = _setting("REGISTRY_ADDRESS")
-    key = _setting("CHAIN_PRIVATE_KEY")
-    if not address or not key:
-        raise ChainError("REGISTRY_ADDRESS and CHAIN_PRIVATE_KEY must be set in .env")
+    rpc_url, address, key = _network_settings()
     w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 15}))
     if not w3.is_connected():
         raise ChainError(f"cannot reach the chain at {rpc_url}")
     if not w3.eth.get_code(Web3.to_checksum_address(address)):
         raise ChainError(f"no contract at {address} on {rpc_url} (redeploy and update REGISTRY_ADDRESS?)")
     contract = w3.eth.contract(address=Web3.to_checksum_address(address), abi=_abi())
-    return w3, contract, Account.from_key(key)
+    return w3, contract, Account.from_key(key), rpc_url, w3.eth.chain_id
 
 
 def reset_connection() -> None:
@@ -85,20 +112,29 @@ def _explain(exc: Exception) -> str:
     return f"contract rejected the call: {exc}"
 
 
+# One write at a time, so two quick clicks never reuse the same nonce. On Sepolia
+# each write waits 10-20 s for its block.
+_send_lock = threading.Lock()
+
+
 def _send(fn) -> dict:
     """Sign, send and wait for a contract write. Returns tx hash, block and sender."""
-    w3, _, account = _connect()
-    try:
-        tx = fn.build_transaction({
-            "from": account.address,
-            "nonce": w3.eth.get_transaction_count(account.address),
-            "chainId": w3.eth.chain_id,
-        })
-    except (ContractCustomError, ContractLogicError) as exc:  # reverted during gas estimation
-        raise ChainError(_explain(exc)) from exc
-    signed = account.sign_transaction(tx)
-    tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
-    receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=RECEIPT_TIMEOUT_SECONDS)
+    w3, _, account, _, chain_id = _connect()
+    with _send_lock:
+        try:
+            tx = fn.build_transaction({
+                "from": account.address,
+                "nonce": w3.eth.get_transaction_count(account.address, "pending"),
+                "chainId": chain_id,
+            })
+        except (ContractCustomError, ContractLogicError) as exc:  # reverted during gas estimation
+            raise ChainError(_explain(exc)) from exc
+        signed = account.sign_transaction(tx)
+        tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
+        try:
+            receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=RECEIPT_TIMEOUT_SECONDS)
+        except Exception as exc:  # e.g. web3's TimeExhausted
+            raise ChainError(f"transaction {tx_hash.to_0x_hex()} not mined after {RECEIPT_TIMEOUT_SECONDS}s") from exc
     if receipt["status"] != 1:
         raise ChainError(f"transaction {tx_hash.to_0x_hex()} reverted")
     return {"tx_hash": tx_hash.to_0x_hex(), "block_number": receipt["blockNumber"], "from": account.address}
@@ -107,18 +143,18 @@ def _send(fn) -> dict:
 # --- contract calls --------------------------------------------------------
 
 def approve(tool_key: str, def_hash: str, risk_score: int) -> dict:
-    _, contract, _ = _connect()
+    contract = _connect()[1]
     return _send(contract.functions.approve(_to_bytes32(tool_key), _to_bytes32(def_hash), int(risk_score)))
 
 
 def revoke(tool_key: str) -> dict:
-    _, contract, _ = _connect()
+    contract = _connect()[1]
     return _send(contract.functions.revoke(_to_bytes32(tool_key)))
 
 
 def get_approval(tool_key: str) -> dict | None:
     """The on-chain record, or None if this tool was never approved."""
-    _, contract, _ = _connect()
+    contract = _connect()[1]
     def_hash, approver, timestamp, risk_score, active = contract.functions.getApproval(_to_bytes32(tool_key)).call()
     if timestamp == 0:
         return None
@@ -132,12 +168,12 @@ def get_approval(tool_key: str) -> dict | None:
 
 
 def verify(tool_key: str, def_hash: str) -> bool:
-    _, contract, _ = _connect()
+    contract = _connect()[1]
     return contract.functions.verify(_to_bytes32(tool_key), _to_bytes32(def_hash)).call()
 
 
 def info() -> dict:
     """Connection details for the API / dashboard."""
-    w3, contract, account = _connect()
-    return {"rpc_url": _setting("CHAIN_RPC_URL", DEFAULT_RPC_URL), "chain_id": w3.eth.chain_id,
+    _, contract, account, rpc_url, chain_id = _connect()
+    return {"network": network(), "rpc_url": rpc_url, "chain_id": chain_id,
             "registry_address": contract.address, "backend_account": account.address}

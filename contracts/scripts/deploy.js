@@ -30,7 +30,12 @@ async function main() {
   console.log(`ToolRegistry deployed to: ${address}`);
   console.log(`Deploy tx: ${tx.hash}`);
   await exportAbi();
-  console.log(`\nPut this in your .env:\nREGISTRY_ADDRESS=${address}`);
+  if (network.name === "sepolia") {
+    console.log(`Etherscan: https://sepolia.etherscan.io/address/${address}`);
+    console.log(`\nPut this in your .env:\nSEPOLIA_REGISTRY_ADDRESS=${address}`);
+  } else {
+    console.log(`\nPut this in your .env:\nREGISTRY_ADDRESS=${address}`);
+  }
 }
 
 main().catch((err) => {
