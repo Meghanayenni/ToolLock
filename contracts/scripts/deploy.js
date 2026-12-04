@@ -1,5 +1,6 @@
-// Deploys ToolRegistry. Usage (with `npx hardhat node` running in another terminal):
-//   npx hardhat run scripts/deploy.js --network localhost
+// Deploys ToolRegistry. Usage:
+//   npx hardhat run scripts/deploy.js --network localhost   (with `npx hardhat node` running)
+//   npx hardhat run scripts/deploy.js --network sepolia     (SEPOLIA_PRIVATE_KEY in .env, wallet funded)
 // Also writes the contract ABI to core/abi/ToolRegistry.json for the Python backend.
 const fs = require("fs");
 const path = require("path");
@@ -17,6 +18,7 @@ async function exportAbi() {
 
 async function main() {
   const [deployer] = await ethers.getSigners();
+  if (!deployer) throw new Error(`no deployer account for ${network.name}: set SEPOLIA_PRIVATE_KEY in .env`);
   console.log(`Network:  ${network.name}`);
   console.log(`Deployer: ${deployer.address} (contract owner)`);
 
