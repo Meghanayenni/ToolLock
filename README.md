@@ -92,30 +92,34 @@ against it.
 | Approve again, clean definition (tool detail screen) | [0x571553ac…2792d9](https://sepolia.etherscan.io/tx/0x571553ace9993c06c8af47463765782f6fa4316f0c18f5cfab798ea2372792d9) |
 | Revoke again (tool detail screen) | [0x895b972b…aae679](https://sepolia.etherscan.io/tx/0x895b972be9ae0d130f791066254c7718fffbb707d7e0bc1ca1525a39deaae679) |
 
-The integrity checks, the rug-pull detection and the refused re-approval need no
-transaction: they only read the chain. A refused approval never reaches the chain at all.
+Only approve and revoke write to the chain. Integrity checks and rug-pull detection
+only read it (`verify()` is a free view call). A refused approval is stopped by the
+scanner before any transaction is sent, so it has no transaction link.
 
 ## Screenshots
 
 | | |
 |---|---|
 | ![Tool inventory](screenshots/overview.png) | ![Rug pull detected](screenshots/rugpull-alarm.png) |
-| **Tool inventory:** every tool scanned, malicious ones refused | **Rug pull detected:** the approved tool changed and is blocked |
+| **Tool inventory:** each tool's risk score, verdict and on-chain status | **Rug pull detected:** the approved tool changed and is blocked |
 | ![What changed](screenshots/change-diff.png) | ![Refused and revoked](screenshots/refused-revoked.png) |
-| **What changed:** on-chain vs live fingerprint and a side-by-side diff | **Response:** re-approval refused, approval revoked on-chain |
+| **What changed:** side-by-side diff of the approved and live definitions | **Response:** re-approval refused, approval revoked on-chain |
 | ![Tool detail](screenshots/tool-detail.png) | |
 | **Tool detail:** plain-English reasons, findings, risk gauge | |
+
+The screenshots were taken on the local Hardhat chain; on Sepolia the same screens
+add Etherscan links.
 
 ## How to run it locally
 
 You need **Node.js 20.19+ or 22.12+**, **Python 3.11+** and Git. The steps below
-use three terminals, all starting from the repo root.
+use three terminals; each one starts in the repo root.
 
 ### 1. Clone and configure
 
 ```bash
-git clone <this repo> toolLock
-cd toolLock
+git clone https://github.com/Meghanayenni/ToolLock.git
+cd ToolLock
 cp .env.example .env             # Windows: copy .env.example .env
 ```
 
@@ -145,6 +149,7 @@ account that deployed the contract, because only the owner can approve or revoke
 ### 3. Backend (terminal 2)
 
 ```bash
+cd ..                            # back to the repo root, if still in contracts/
 py -3.11 -m venv venv            # macOS/Linux: python3.11 -m venv venv
 venv\Scripts\activate            # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
@@ -202,11 +207,16 @@ cd contracts
 npm run deploy:sepolia           # prints SEPOLIA_REGISTRY_ADDRESS and an Etherscan link
 ```
 
+Put the printed address in `.env` as `SEPOLIA_REGISTRY_ADDRESS`, set
+`CHAIN_NETWORK=sepolia` and restart the API.
+
 The public RPC `https://ethereum-sepolia-rpc.publicnode.com` needs no API key. Each
 approve or revoke takes roughly 10–20 seconds to be mined. The dashboard shows a
 pending state meanwhile and links every transaction to sepolia.etherscan.io.
 
 ### Command-line tools
+
+From the repo root, with the virtual environment active:
 
 ```bash
 python -m core.list_tools        # every tool with its tool_key and def_hash
@@ -255,8 +265,9 @@ to go back.
 ## Limitations (honest)
 
 - **Prototype, not a production tool.** It was built in 24 hours for a hackathon.
-  The API has no authentication, the backend holds the single owner key, and there are
-  no automated tests for the Python and dashboard code (the contract has 13).
+  The API has no authentication and the backend holds the single owner key. The
+  contract has 13 unit tests; the Python side has check scripts (`core.check_hashes`,
+  `core.scan --verify`) but no unit tests, and the dashboard has none.
 - **The rules are tuned to the demo servers.** They catch the attack patterns used
   here and common variants, but a determined attacker can word instructions to avoid
   regexes. That is why there is an AI judge, and why the rule set would need a real
