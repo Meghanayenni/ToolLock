@@ -2,7 +2,7 @@ import { useState } from "react";
 import { clock, shortHash } from "../status.js";
 import { Reasons } from "./Findings.jsx";
 import { ArrowLeft, Check } from "./icons.jsx";
-import { Button, Hash, Label, Panel } from "./ui.jsx";
+import { Button, Hash, Label, Panel, PendingTx } from "./ui.jsx";
 
 // Shown when a tool's live definition no longer matches its on-chain approval.
 // Story on screen: detected -> re-approval refused -> revoked for every agent.
@@ -82,7 +82,7 @@ export default function ChangeAlert({ tool, onRescanApprove, onRevoke, onBack })
             <span>approved <span className="font-mono">{onchain ? clock(onchain.timestamp) : "—"}</span></span>
             <span>risk at approval <span className="font-mono">{onchain?.risk_score ?? "—"}</span></span>
             <span>approver <Hash value={onchain?.approver} short className="text-ink" /></span>
-            {approval?.tx_hash && <span>approve tx <Hash value={approval.tx_hash} short className="text-ink" /></span>}
+            {approval?.tx_hash && <span>approve tx <Hash value={approval.tx_hash} short explorer="tx" className="text-ink" /></span>}
           </div>
         </Panel>
       </section>
@@ -119,6 +119,7 @@ export default function ChangeAlert({ tool, onRescanApprove, onRevoke, onBack })
           </div>
         )}
 
+        <PendingTx active={busy === "approve"} action="Scanning the new version; it is written on-chain only if it passes" />
         {refusal && <Refusal detail={refusal} />}
 
         {phase === "refused" && (
@@ -132,6 +133,7 @@ export default function ChangeAlert({ tool, onRescanApprove, onRevoke, onBack })
           </div>
         )}
 
+        <PendingTx active={busy === "revoke"} action="Revoking the approval on-chain" />
         {phase === "revoked" && <RevokedLine label={label} tx={result?.tx_hash} />}
 
         {phase === "approved" && (
@@ -140,7 +142,7 @@ export default function ChangeAlert({ tool, onRescanApprove, onRevoke, onBack })
             <div className="t-body font-semibold text-verified">
               Re-approved: the new version scanned {result.verdict} (risk {result.risk_score}) and its fingerprint is now on-chain.
             </div>
-            <div className="t-data mt-1 text-ink-2">tx <Hash value={result.tx_hash} className="text-ink" /></div>
+            <div className="t-data mt-1 text-ink-2">tx <Hash value={result.tx_hash} explorer="tx" className="text-ink" /></div>
           </div>
         )}
 
@@ -283,7 +285,7 @@ function RevokedLine({ label, tx }) {
         <span className="font-mono font-medium">{label}</span> is now blocked for every agent using this registry.
       </div>
       <div className="t-data mt-2 text-ink-2">
-        revoke tx <Hash value={tx} className="text-ink" />
+        revoke tx <Hash value={tx} explorer="tx" className="text-ink" />
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { STATUS, TONE, timeAgo } from "../status.js";
+import { networkName } from "../chain.js";
 import { Hash } from "./ui.jsx";
 import { LockMark } from "./icons.jsx";
 
@@ -19,7 +20,7 @@ export default function TopBar({ counts, lastCheck, chain, rugpull, onToggleRugp
             </button>
             <div className="mt-1 font-mono text-[12px] leading-none opacity-70">
               {chain ? (
-                <>chain {chain.chain_id} · registry <Hash value={chain.registry_address} short className="text-surface" /></>
+                <>{networkName(chain)} · registry <Hash value={chain.registry_address} short explorer="address" className="text-surface" /></>
               ) : (
                 "chain offline"
               )}

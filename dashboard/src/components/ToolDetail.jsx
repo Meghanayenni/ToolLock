@@ -1,7 +1,8 @@
 import { statusOf, TONE, VERDICT_TONE } from "../status.js";
 import { FindingsTable, Highlighted, Reasons, suspiciousQuotes } from "./Findings.jsx";
 import { ArrowLeft, ArrowRight } from "./icons.jsx";
-import { Button, Hash, Label, Notice, Panel, StatusBadge } from "./ui.jsx";
+import { explorerUrl, networkName } from "../chain.js";
+import { Button, Hash, Label, Notice, Panel, PendingTx, StatusBadge } from "./ui.jsx";
 
 export default function ToolDetail({ tool, chain, notice, busy, onApprove, onRescan, onRevoke, onOpenAlert, onBack }) {
   const status = statusOf(tool);
@@ -92,6 +93,8 @@ export default function ToolDetail({ tool, chain, notice, busy, onApprove, onRes
 
           <Panel className="space-y-4 p-6">
             <Label>Actions</Label>
+            <PendingTx active={busy === "approve"} action="Writing the approval on-chain" />
+            <PendingTx active={busy === "revoke"} action="Revoking on-chain" />
             {notice && <Notice notice={notice} />}
             <div className="flex flex-wrap gap-3">
               {["PENDING", "SUSPICIOUS", "MALICIOUS", "REVOKED"].includes(status) && (
@@ -195,14 +198,14 @@ function OnChain({ tool, chain }) {
           <Row label="Approved">{new Date(onchain.timestamp * 1000).toLocaleString()}</Row>
           <Row label="Approver"><Hash value={onchain.approver} short className="text-ink" /></Row>
           <Row label="Risk">{onchain.risk_score}</Row>
-          {approval?.tx_hash && <Row label="Approve tx"><Hash value={approval.tx_hash} className="text-ink" /></Row>}
-          {approval?.revoke_tx_hash && <Row label="Revoke tx"><Hash value={approval.revoke_tx_hash} className="text-ink" /></Row>}
+          {approval?.tx_hash && <Row label="Approve tx"><Hash value={approval.tx_hash} explorer="tx" className="text-ink" /></Row>}
+          {approval?.revoke_tx_hash && <Row label="Revoke tx"><Hash value={approval.revoke_tx_hash} explorer="tx" className="text-ink" /></Row>}
         </dl>
       )}
       {chain && (
         <p className="t-micro mt-5 border-t border-line pt-4 font-mono text-ink-3">
-          chain {chain.chain_id} · registry <Hash value={chain.registry_address} short />
-          {chain.chain_id === 31337 && " · local Hardhat node, no public explorer"}
+          {networkName(chain)} · registry <Hash value={chain.registry_address} short explorer="address" />
+          {!explorerUrl(chain, "address", chain.registry_address) && " · no public explorer"}
         </p>
       )}
     </Panel>

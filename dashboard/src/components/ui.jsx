@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { explorerUrl, isSepolia, useChain, useElapsed } from "../chain.js";
 import { STATUS, TONE } from "../status.js";
-import { Ban, Check, Circle, Question, Triangle } from "./icons.jsx";
+import { Ban, Check, Circle, ExternalArrow, Question, Triangle } from "./icons.jsx";
 
 const ICONS = { check: Check, triangle: Triangle, ban: Ban, circle: Circle, question: Question };
 
@@ -21,10 +22,29 @@ export function Label({ children, className = "" }) {
   return <div className={`t-label ${color} ${className}`}>{children}</div>;
 }
 
-export function Hash({ value, short = false, className = "" }) {
+// A hash or address. With `explorer` ("tx" or "address") it links to Etherscan on
+// Sepolia; on the local chain (no explorer) it stays plain text you can copy.
+export function Hash({ value, short = false, explorer = null, className = "" }) {
   const [copied, setCopied] = useState(false);
+  const chain = useChain();
   if (!value) return <span className="font-mono text-ink-3">—</span>;
   const shown = short ? `${value.slice(0, 6)}…${value.slice(-4)}` : value;
+  const url = explorer ? explorerUrl(chain, explorer, value) : null;
+  if (url) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`${value}: open on Sepolia Etherscan`}
+        onClick={(e) => e.stopPropagation()}
+        className={`break-all font-mono underline decoration-1 underline-offset-[3px] hover:decoration-2 ${className}`}
+      >
+        {shown}
+        <ExternalArrow className="ml-1 inline align-baseline" />
+      </a>
+    );
+  }
   return (
     <button
       type="button"
@@ -84,7 +104,7 @@ export function Notice({ notice }) {
       {notice.tx && (
         <div className="t-data mt-1.5 text-ink-2">
           <span className="t-label mr-2 text-ink-2">tx</span>
-          <Hash value={notice.tx} className="text-ink" />
+          <Hash value={notice.tx} explorer="tx" className="text-ink" />
         </div>
       )}
     </div>
@@ -96,6 +116,29 @@ export function Metric({ label, value, tone = "text-ink" }) {
     <div>
       <Label>{label}</Label>
       <div className={`t-metric mt-2 ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+// Shown while an on-chain write is in flight. Sepolia needs 10-20 s per block, so
+// the wait is spelled out with a seconds counter; on the local chain it is instant,
+// so the line only appears if something is unexpectedly slow.
+export function PendingTx({ active, action = "Writing to the chain" }) {
+  const chain = useChain();
+  const seconds = useElapsed(active);
+  const sepolia = isSepolia(chain);
+  if (!active || (!sepolia && seconds < 2)) return null;
+  return (
+    <div role="status" className="rounded-[6px] border border-l-[3px] border-line border-l-accent bg-sunk px-4 py-3">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-[14px] font-semibold text-ink">{action}…</span>
+        <span className="font-mono text-[13px] text-ink-2">{seconds}s</span>
+      </div>
+      {sepolia && (
+        <div className="t-micro mt-1 text-ink-2">
+          Waiting for a Sepolia block to confirm the transaction. This usually takes 10–20 seconds.
+        </div>
+      )}
     </div>
   );
 }

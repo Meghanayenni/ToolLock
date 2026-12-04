@@ -1,5 +1,5 @@
 import { STATUS, TONE, VERDICT_TONE, statusOf } from "../status.js";
-import { Button, Hash, Label, Notice, StatusBadge } from "./ui.jsx";
+import { Button, Hash, Label, Notice, PendingTx, StatusBadge } from "./ui.jsx";
 
 export default function Overview({ tools, loading, notices, busy, onApprove, onOpen }) {
   if (loading && !tools.length) {
@@ -87,11 +87,12 @@ function ToolRecord({ tool, notice, busy, onApprove, onOpen }) {
           </HashField>
           {approveTx && (
             <HashField label="Tx" wide>
-              <Hash value={approveTx} short />
+              <Hash value={approveTx} short explorer="tx" />
             </HashField>
           )}
         </dl>
 
+        <PendingTx active={busy === "approve"} action="Scanning and writing the fingerprint on-chain" />
         {notice && <Notice notice={notice} />}
 
         <div className="mt-auto grid grid-cols-2 gap-2.5">{buttons}</div>

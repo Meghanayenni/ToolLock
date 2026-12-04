@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api.js";
+import { ChainContext } from "./chain.js";
 import { statusOf } from "./status.js";
 import TopBar from "./components/TopBar.jsx";
 import RugpullAlarm from "./components/RugpullAlarm.jsx";
@@ -59,6 +60,20 @@ export default function App() {
   }, [loadTools, loadEvents]);
 
   const setNotice = (key, notice) => setNotices((n) => ({ ...n, [key]: notice }));
+
+  // Show the result of an on-chain write straight away. The /tools reload that
+  // follows takes several seconds on Sepolia.
+  const applyApproved = (key, res) => {
+    if (!res?.integrity) return;
+    setTools((ts) => ts.map((t) => (t.tool_key === key ? { ...t, integrity: res.integrity } : t)));
+  };
+  const applyRevoked = (key, res) => {
+    setTools((ts) => ts.map((t) => {
+      if (t.tool_key !== key || !t.integrity) return t;
+      const approval = t.integrity.approval && { ...t.integrity.approval, revoke_tx_hash: res.tx_hash };
+      return { ...t, integrity: { ...t.integrity, status: "REVOKED", allowed: false, onchain: res.onchain, approval } };
+    }));
+  };
   const setToolBusy = (key, value) => setBusy((b) => ({ ...b, [key]: value }));
 
   const runCheck = async () => {
@@ -86,6 +101,7 @@ export default function App() {
     setNotice(key, null);
     try {
       const res = await api.approve(key);
+      applyApproved(key, res);
       setNotice(key, { kind: "ok", title: `Approved on-chain · risk ${res.risk_score}`, tx: res.tx_hash });
     } catch (e) {
       setNotice(key, refusalNotice(e));
@@ -122,6 +138,7 @@ export default function App() {
     setNotice(key, null);
     try {
       const res = await api.revoke(key);
+      applyRevoked(key, res);
       setNotice(key, {
         kind: "bad",
         title: `${tool.server_id}:${tool.name} is now blocked for every agent using this registry.`,
@@ -168,7 +185,9 @@ export default function App() {
     try {
       // /approve scans the live definition (rules + AI) unless this exact def_hash
       // was already scanned, which it was when the tools reloaded after the check.
-      return await api.approve(key);
+      const res = await api.approve(key);
+      applyApproved(key, res);
+      return res;
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.detail?.verdict) return { refused: e.detail };
       throw e;
@@ -180,7 +199,9 @@ export default function App() {
 
   const revoke = async (key) => {
     try {
-      return await api.revoke(key);
+      const res = await api.revoke(key);
+      applyRevoked(key, res);
+      return res;
     } finally {
       loadEvents();
       loadTools();
@@ -188,6 +209,7 @@ export default function App() {
   };
 
   return (
+    <ChainContext.Provider value={chain}>
     <div className="flex h-full flex-col">
       <TopBar
         counts={counts}
@@ -237,6 +259,7 @@ export default function App() {
         </div>
       </div>
     </div>
+    </ChainContext.Provider>
   );
 }
 

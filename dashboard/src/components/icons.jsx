@@ -11,6 +11,7 @@ export const Ban = (p) => (<svg {...base} {...p}><circle cx="7" cy="7" r="5.25" 
 export const Question = (p) => (<svg {...base} {...p}><circle cx="7" cy="7" r="5.25" /><path d="M5.4 5.5a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.5-.7 1v.3M7 10v.1" /></svg>);
 export const ArrowLeft = (p) => (<svg {...base} {...p}><path d="M11.5 7h-9M6 3.5L2.5 7 6 10.5" /></svg>);
 export const ArrowRight = (p) => (<svg {...base} {...p}><path d="M2.5 7h9M8 3.5L11.5 7 8 10.5" /></svg>);
+export const ExternalArrow = (p) => (<svg {...base} width={10} height={10} {...p}><path d="M4.5 2.5h7v7M11.5 2.5l-9 9" /></svg>);
 
 export function LockMark({ className = "" }) {
   return (

@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { explorerUrl, useChain } from "../chain.js";
 import { clock, shortHash, timeAgo } from "../status.js";
+import { ExternalArrow } from "./icons.jsx";
 
 // Dense mono log (DESIGN.md section 8).
 const TYPES = {
@@ -23,6 +25,7 @@ const FILTERS = [
 
 export default function EventFeed({ events, error, onOpenTool }) {
   const [filter, setFilter] = useState("all");
+  const chain = useChain();
   const typeOf = (e) => TYPES[e.type] || FALLBACK;
   const count = (group) => (group === "all" ? events.length : events.filter((e) => typeOf(e).group === group).length);
   const shown = filter === "all" ? events : events.filter((e) => typeOf(e).group === filter);
@@ -58,13 +61,14 @@ export default function EventFeed({ events, error, onOpenTool }) {
         {shown.map((e) => {
           const t = typeOf(e);
           const clickable = Boolean(e.tool_key && onOpenTool);
+          const txUrl = explorerUrl(chain, "tx", e.data?.tx_hash);
           return (
-            <li key={e.id} className="border-b border-line">
+            <li key={e.id} className={`border-b border-l-[3px] border-b-line ${t.row}`}>
               <button
                 type="button"
                 disabled={!clickable}
                 onClick={() => clickable && onOpenTool(e.tool_key)}
-                className={`block w-full border-l-[3px] px-5 py-3 text-left transition-colors duration-100 ${t.row} ${
+                className={`block w-full px-5 py-3 text-left transition-colors duration-100 ${
                   clickable ? "hover:bg-sunk" : "cursor-default"
                 }`}
               >
@@ -75,9 +79,15 @@ export default function EventFeed({ events, error, onOpenTool }) {
                 </div>
                 <div className="mt-1.5 font-mono text-[12px] leading-[1.45] text-ink-2">
                   {e.message}
-                  <Details event={e} />
+                  <Details event={e} linked={Boolean(txUrl)} />
                 </div>
               </button>
+              {txUrl && (
+                <a href={txUrl} target="_blank" rel="noopener noreferrer"
+                  className="-mt-2 block px-5 pb-3 font-mono text-[12px] text-ink-2 underline decoration-1 underline-offset-[3px] hover:text-ink">
+                  tx {shortHash(e.data.tx_hash, 6)} on Etherscan<ExternalArrow className="ml-1 inline align-baseline" />
+                </a>
+              )}
             </li>
           );
         })}
@@ -88,9 +98,9 @@ export default function EventFeed({ events, error, onOpenTool }) {
 }
 
 // The most useful field of each event's data, appended to the message line.
-function Details({ event }) {
+function Details({ event, linked }) {
   const d = event.data || {};
-  if ((event.type === "APPROVE" || event.type === "REVOKE") && d.tx_hash) {
+  if ((event.type === "APPROVE" || event.type === "REVOKE") && d.tx_hash && !linked) {
     return <span className="text-ink-3"> · tx {shortHash(d.tx_hash, 6)}</span>;
   }
   if (event.type === "RUGPULL_DETECTED" && d.approved_hash) {
